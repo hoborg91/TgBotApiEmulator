@@ -29,23 +29,15 @@ curl "http://localhost:5134/test/bot/$Env:TOKEN/postman-collection" -o regressio
 
 ### Phase 2. Run regression tests
 
-1. Switch the Emulator to Emulator mode (stop retranslation to Telegram servers) via web GUI (http://localhost:3000/) or the following command:
-
-```pwsh
-curl -X 'PUT' "http://localhost:5134/admin/operatingMode/$Env:TOKEN/Emulator"
-```
-
-> **Tip.** If later you want to restore the retranslation, then run: `curl -X 'PUT' "http://localhost:5134/admin/operatingMode/$Env:TOKEN/RecordingProxy"`
-
-2. Run the Postman collection you obrained earlier:
+1. Run the Postman collection you obrained earlier:
 
 ```pwsh
 postman collection run regressionTest.json --env-var 'emulatorUrl=http://localhost:5134' --env-var "botToken=$Env:TOKEN"
 ```
 
-3. Integrate the Postman collection to your development and testing cycle, if necessary.
+2. Integrate the Postman collection to your development and testing cycle, if necessary.
 
-4. Play the recorded workflow in the GUI to visualize it.
+3. Play the recorded workflow in the GUI (http://localhost:3000/) to visualize it.
 
 <picture>
   <source srcset="./docs/screenshots/gui-general-261014-dark.png" media="(prefers-color-scheme: dark)">
