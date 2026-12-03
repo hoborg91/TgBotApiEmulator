@@ -10,8 +10,113 @@ namespace TgBotApiEmulator.Storage;
 
 internal sealed class TgBotSessionStorage(
     TgBotSessionContext dbContext,
-    TimeProvider timeProvider) : ITgBotSessionStorage
+    TimeProvider timeProvider,
+    TgBotApiEmulator.Application.IRetranslatedRequestManager abortManager) : ITgBotSessionStorage, ISettingsStorage
 {
+    public TgSessionId? FindCurrentTgSessionAsync(
+        string botTokenHash) => GetActiveSettings(GetOrCreateTgBotId(botTokenHash))?.CurrentTgSessionId;
+
+    public async Task<TgSessionId> SetCurrentTgSessionAsync(
+        string botTokenHash,
+        TgSessionId tgSessionId,
+        CancellationToken cancellationToken)
+    {
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var oldSettings = GetActiveSettings(tgBotId);
+
+        await ActivateSuccessorAsync(
+            tgBotId,
+            oldSettings,
+            TgBotSettings.CreateSuccessor(
+                oldSettings,
+                tgBotId,
+                currentTgSessionId: tgSessionId,
+                dtmCreated: DateTime.UtcNow,
+                isActive: true),
+            cancellationToken);
+
+        return tgSessionId;
+    }
+
+    public async Task<OperatingMode?> FindOperatingModeAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var settings = GetActiveSettings(tgBotId);
+        return settings?.OperatingMode;
+    }
+
+    public async Task SetOperatingModeAsync(
+        string botTokenHash,
+        OperatingMode operatingMode,
+        CancellationToken cancellationToken)
+    {
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var oldSettings = GetActiveSettings(tgBotId);
+
+        await ActivateSuccessorAsync(
+            tgBotId,
+            oldSettings,
+            TgBotSettings.CreateSuccessor(
+                oldSettings,
+                tgBotId,
+                dtmCreated: DateTime.UtcNow,
+                isActive: true,
+                operatingMode: operatingMode),
+            cancellationToken);
+    }
+
+    public async Task<TgBotSettings> ActivateSuccessorAsync(
+        TgBotId tgBotId,
+        TgBotSettings? previous,
+        TgBotSettings successor,
+        CancellationToken cancellationToken)
+    {
+        if (previous != null)
+        {
+            await (dbContext.TgBotSettings
+                ?? throw new Exception())
+                .Where(s => s.TgBotId == tgBotId && s.IsActive)
+                .ExecuteUpdateAsync(s => s.SetProperty(s => s.IsActive, false), cancellationToken);
+        }
+
+        (dbContext.TgBotSettings ?? throw new Exception()).Add(successor);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Any transition that can change how in-flight retranslated requests are routed
+        // invalidates them. This is centralized here so every settings transition behaves alike.
+        if (InvalidatesPendingRequests(previous, successor))
+        {
+            var botTokenHash = (dbContext.TgBots
+                ?? throw new Exception())
+                .FirstOrDefault(b => b.Id == tgBotId)
+                ?.BotTokenHash;
+
+            if (botTokenHash is not null)
+            {
+                abortManager.AbortPendingRequests(botTokenHash);
+            }
+        }
+
+        return successor;
+    }
+
+    private static bool InvalidatesPendingRequests(
+        TgBotSettings? previous,
+        TgBotSettings successor)
+    {
+        if (!successor.IsActive)
+        {
+            return false;
+        }
+
+        return previous is null
+            || !previous.IsActive
+            || previous.CurrentTgSessionId != successor.CurrentTgSessionId
+            || previous.OperatingMode != successor.OperatingMode
+            || previous.TestingRunActive != successor.TestingRunActive;
+    }
     public Task<IEnumerable<TgSession>> GetTgSessionsAsync(
         TgSessionId? tgSessionId,
         CancellationToken cancellationToken,
@@ -39,10 +144,8 @@ internal sealed class TgBotSessionStorage(
 
         if (!string.IsNullOrWhiteSpace(botTokenHash))
         {
-            var settingsHash = botTokenHash;
-            var settingsDbSet = dbContext.TgBotSettings ?? throw new Exception();
-            query = query.Where(s => settingsDbSet
-                .Any(st => st.BotTokenHash == settingsHash && st.CurrentTgSessionId == s.Id));
+            var tgBotId = GetOrCreateTgBotId(botTokenHash);
+            query = query.Where(s => s.TgBotId == tgBotId);
         }
 
         query = ApplyDateTimeIntervalFilterIfAny(query, s => s.DtmCreated, dtmCreatedBetweenIncluding);
@@ -134,10 +237,8 @@ internal sealed class TgBotSessionStorage(
 
         if (!string.IsNullOrWhiteSpace(botTokenHash))
         {
-            var settingsHash = botTokenHash;
-            var settingsDbSet = dbContext.TgBotSettings ?? throw new Exception();
-            query = query.Where(s => settingsDbSet
-                .Any(st => st.BotTokenHash == settingsHash && st.CurrentTgSessionId == s.Id));
+            var tgBotId = GetOrCreateTgBotId(botTokenHash);
+            query = query.Where(s => s.TgBotId == tgBotId);
         }
 
         return query.CountAsync(cancellationToken);
@@ -148,15 +249,16 @@ internal sealed class TgBotSessionStorage(
 
     public TgSession CreateTgSession(
         string nonUniqueName,
-        string? botTokenHash = null)
+        TgBotId tgBotId,
+        TgBotSettingsId? tgBotSettingsId = null)
     {
         var now = timeProvider.GetUtcNow().DateTime;
         var session = new TgSession
         {
             NonUniqueName = nonUniqueName,
-            BotTokenHash = botTokenHash,
             DtmCreated = now,
             DtmLastUpdated = now,
+            TgBotId = tgBotId,
         };
 
         (dbContext.TgSessions
@@ -202,14 +304,23 @@ internal sealed class TgBotSessionStorage(
             return;
         }
 
+        var bot = (dbContext.TgBots
+            ?? throw new Exception())
+            .FirstOrDefault(b => b.Id == settings.TgBotId);
+
+        if (bot is null)
+        {
+            return;
+        }
+
         if (botName is not null)
         {
-            settings.BotName = botName;
+            bot.BotName = botName;
         }
 
         if (tgUserId is not null)
         {
-            settings.TgUserId = tgUserId;
+            bot.TgUserId = tgUserId;
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -233,18 +344,11 @@ internal sealed class TgBotSessionStorage(
 
         // The deleted session becomes not active: clear CurrentTgSessionId for the
         // bot associated with this session, if it was the current one.
-        var settings = (dbContext.TgBotSettings
+        // TgBotSettings is immutable, so use a bulk update instead of mutating rows.
+        await (dbContext.TgBotSettings
             ?? throw new Exception())
-            .Where(s => s.CurrentTgSessionId == sessionId)
-            .ToList();
-
-        foreach (var setting in settings)
-        {
-            if (setting.CurrentTgSessionId == sessionId)
-            {
-                setting.CurrentTgSessionId = null;
-            }
-        }
+            .Where(s => s.CurrentTgSessionId == sessionId && s.TgBotId == session.TgBotId)
+            .ExecuteUpdateAsync(s => s.SetProperty(s => s.CurrentTgSessionId, (TgSessionId?)null), cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
@@ -365,6 +469,11 @@ internal sealed class TgBotSessionStorage(
     {
         var session = GetTgSessionByIdInternal(tgSessionId);
 
+        var sessionSettings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .FirstOrDefault(s => s.CurrentTgSessionId == session.Id && s.IsActive);
+        ThrowIfTestRunInProgress(session, sessionSettings);
+
         await (dbContext.TgSessionRawRecords
             ?? throw new Exception()).AddAsync(
             new TgSessionBotActionRecord
@@ -390,6 +499,11 @@ internal sealed class TgBotSessionStorage(
         CancellationToken cancellationToken)
     {
         var session = GetTgSessionByIdInternal(tgSessionId);
+
+        var sessionSettings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .FirstOrDefault(s => s.CurrentTgSessionId == session.Id && s.IsActive);
+        ThrowIfTestRunInProgress(session, sessionSettings);
 
         var record = new TgSessionServerResponseRecord
         {
@@ -417,6 +531,11 @@ internal sealed class TgBotSessionStorage(
         CancellationToken cancellationToken)
     {
         var session = GetTgSessionByIdInternal(tgSessionId);
+
+        var sessionSettings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .FirstOrDefault(s => s.CurrentTgSessionId == session.Id && s.IsActive);
+        ThrowIfTestRunInProgress(session, sessionSettings);
 
         var record = new TgSessionUpdateRecord
         {
@@ -466,6 +585,174 @@ internal sealed class TgBotSessionStorage(
         }
 
         return Task.CompletedTask;
+    }
+
+    public async Task<TgSession> BeginTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow().DateTime;
+
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var oldSettings = GetActiveSettings(tgBotId);
+
+        await ActivateSuccessorAsync(
+            tgBotId,
+            oldSettings,
+            TgBotSettings.CreateSuccessor(
+                oldSettings,
+                tgBotId,
+                currentTgSessionId: null,
+                dtmCreated: now,
+                isActive: true,
+                operatingMode: OperatingMode.Emulator,
+                testingRunActive: true),
+            cancellationToken);
+
+        var testSession = new TgSession
+        {
+            NonUniqueName = $"Test session 1",
+            DtmCreated = now,
+            DtmLastUpdated = now,
+            TgBotId = tgBotId,
+        };
+
+        (dbContext.TgSessions
+            ?? throw new Exception()).Add(testSession);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return testSession;
+    }
+
+    public async Task EndTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var oldSettings = GetActiveSettings(tgBotId);
+        if (oldSettings == null)
+        {
+            return;
+        }
+
+        // Restore the operating mode from the previous (deactivated) settings entity
+        // that was active before the test run started. PreviousOperatingMode is no
+        // longer stored on the entity; the previous row still exists in the DB.
+        var previousSettings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .Where(s => s.TgBotId == tgBotId && !s.TestingRunActive)
+            .OrderByDescending(s => s.DtmCreated)
+            .FirstOrDefault();
+
+        await ActivateSuccessorAsync(
+            tgBotId,
+            oldSettings,
+            TgBotSettings.CreateSuccessor(
+                oldSettings,
+                tgBotId,
+                currentTgSessionId: oldSettings.CurrentTgSessionId,
+                dtmCreated: DateTime.UtcNow,
+                isActive: true,
+                operatingMode: previousSettings?.OperatingMode,
+                testingRunActive: false),
+            cancellationToken);
+    }
+
+    private TgBotSettings? GetActiveSettings(TgBotId tgBotId)
+    {
+        var settings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .Where(s => s.TgBotId == tgBotId && s.IsActive)
+            .ToList();
+
+        if (settings.Count > 1)
+        {
+            throw new Exception("Application settings corrupted.");
+        }
+
+        return settings.SingleOrDefault();
+    }
+
+    public TgBotId GetOrCreateTgBotId(string botTokenHash)
+    {
+        var bot = (dbContext.TgBots
+            ?? throw new Exception())
+            .FirstOrDefault(b => b.BotTokenHash == botTokenHash);
+
+        if (bot is not null)
+        {
+            return bot.Id;
+        }
+
+        var newBot = new TgBot
+        {
+            BotTokenHash = botTokenHash,
+            DtmCreated = DateTime.UtcNow,
+        };
+
+        (dbContext.TgBots ?? throw new Exception()).Add(newBot);
+        dbContext.SaveChanges();
+
+        return newBot.Id;
+    }
+
+    public TgBotSettings? FindSettingsBySessionId(
+        TgSessionId sessionId)
+    {
+        var settings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .Where(s => s.CurrentTgSessionId == sessionId && s.IsActive)
+            .Include(s => s.TgBot)
+            .ToList();
+
+        if (settings.Count > 1)
+        {
+            throw new Exception("Application settings corrupted.");
+        }
+
+        return settings.SingleOrDefault();
+    }
+
+    public Task<bool> IsTestRunInProgressAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var settings = (dbContext.TgBotSettings
+            ?? throw new Exception())
+            .FirstOrDefault(s => s.TgBotId == tgBotId && s.IsActive);
+
+        return Task.FromResult(settings?.TestingRunActive == true);
+    }
+
+    public Task<IEnumerable<TgSession>> GetSessionsByTokenAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        var tgBotId = GetOrCreateTgBotId(botTokenHash);
+        var sessions = (dbContext.TgSessions
+            ?? throw new Exception())
+            .Where(s => !s.IsDeleted && s.TgBotId == tgBotId)
+            .OrderBy(s => s.Id)
+            .AsEnumerable();
+
+        return Task.FromResult(sessions);
+    }
+
+    private static void ThrowIfTestRunInProgress(TgSession session, TgBotSettings? sessionSettings)
+    {
+        if (sessionSettings is null)
+        {
+            return;
+        }
+
+        if (sessionSettings.TestingRunActive && sessionSettings.CurrentTgSessionId != session.Id)
+        {
+            throw new Exception(
+                $"A test run is in progress for bot [{sessionSettings.TgBotId}]. " +
+                $"Session [{session.Id}] is not the current test session and cannot receive updates.");
+        }
     }
 
     private TgSession GetTgSessionByIdInternal(TgSessionId tgSessionId)

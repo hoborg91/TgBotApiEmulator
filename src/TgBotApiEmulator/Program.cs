@@ -1,4 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
+using Elastic.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TgBotApiEmulator.Application;
@@ -21,7 +22,7 @@ builder.Services.AddDbContext<TgBotSessionContext>(options =>
         .UseLazyLoadingProxies()
         .UseSqlite(builder.Configuration.GetConnectionString("TgBotSessionContextSQLite")));
 builder.Services.AddScoped<ITgBotSessionStorage, TgBotSessionStorage>();
-builder.Services.AddScoped<ISettingsStorage, SettingsStorage>();
+builder.Services.AddScoped<ISettingsStorage>(sp => (ISettingsStorage)sp.GetRequiredService<ITgBotSessionStorage>());
 
 builder.Services.AddHttpClient();
 
@@ -75,6 +76,8 @@ builder.Services.AddSwaggerGen(options =>
     // information about hierarchies or this information is corrupted.
     options.UseAllOfForInheritance();
 });
+
+builder.Logging.AddElasticsearch();
 
 var app = builder.Build();
 

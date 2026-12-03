@@ -12,6 +12,8 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
 {
     private readonly JsonSerializerOptions _jsonSerializerOptions = new();
 
+    public DbSet<TgBot>? TgBots { get; set; }
+
     public DbSet<TgBotSettings>? TgBotSettings { get; set; }
 
     public DbSet<TgSession>? TgSessions { get; set; }
@@ -51,12 +53,22 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
                 v => JsonSerializer.Deserialize<Dictionary<string, string>>(v, _jsonSerializerOptions));
 
         modelBuilder.Entity<TgSessionRecord>().Property(e => e.Id).ValueGeneratedOnAdd();
-        // modelBuilder.Entity<TgSessionUpdateRecord>().Property(e => e.Offset);//.ValueGeneratedOnAdd();
 
         modelBuilder.Entity<TgSession>().Property(e => e.Id).ValueGeneratedOnAdd();
+        //modelBuilder.Entity<TgSession>().HasOne<TgBot>().WithMany(b => b.Sessions).HasForeignKey(s => s.TgBotId);
+
+        modelBuilder.Entity<TgBot>().Property(e => e.Id).ValueGeneratedOnAdd();
+        modelBuilder.Entity<TgBot>().HasIndex(e => e.BotTokenHash).IsUnique();
+
+        modelBuilder.Entity<TgBot>().HasMany(e => e.Settings).WithOne(e => e.TgBot)
+            .HasForeignKey(e => e.TgBotId)
+            .HasPrincipalKey(e => e.Id);
+        modelBuilder.Entity<TgBot>().HasMany(e => e.Sessions).WithOne(e => e.TgBot)
+            .HasForeignKey(e => e.TgBotId)
+            .HasPrincipalKey(e => e.Id);
 
         modelBuilder.Entity<TgBotSettings>().Property(e => e.Id).ValueGeneratedOnAdd();
-        modelBuilder.Entity<TgBotSettings>().HasIndex(e => e.BotTokenHash).IsUnique();
+        //modelBuilder.Entity<TgBotSettings>().HasOne<TgBot>().WithMany(b => b.Settings).HasForeignKey(s => s.TgBotId);
 
         modelBuilder
             .HasDbFunction(() => StronglyTypedIdValue.InnerValue(default(TgSessionRecordId)))
@@ -90,6 +102,7 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
     {
         // configurationBuilder.Properties<UpdateOffset>().HaveConversion<UpdateOffsetConverter>();
         configurationBuilder.Properties<TgSessionId>().HaveConversion<TgSessionIdConverter>();
+        configurationBuilder.Properties<TgBotId>().HaveConversion<TgBotIdConverter>();
         configurationBuilder.Properties<TgBotSettingsId>().HaveConversion<SettingsIdConverter>();
         configurationBuilder.Properties<TgSessionRecordId>().HaveConversion<TgSessionRecordIdConverter>();
         configurationBuilder.Properties<UpdateOffset>().HaveConversion<UpdateOffsetConverter>();
@@ -114,6 +127,14 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
     private class SettingsIdConverter : ValueConverter<TgBotSettingsId, long>
     {
         public SettingsIdConverter()
+            : base(v => v.Value, v => new(v))
+        {
+        }
+    }
+
+    private class TgBotIdConverter : ValueConverter<TgBotId, long>
+    {
+        public TgBotIdConverter()
             : base(v => v.Value, v => new(v))
         {
         }

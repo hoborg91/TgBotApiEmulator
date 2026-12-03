@@ -102,6 +102,31 @@ public interface ISessionUpdateFacade
         string botTokenHash,
         TgSessionId sessionId,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Starts a test run for the given bot token hash: creates a new session,
+    /// blocks all other sessions for that token, makes the new session active,
+    /// and aborts any in-flight retranslated requests. Returns the new session.
+    /// </summary>
+    Task<TgSession> BeginTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends a test run for the given bot token hash: unblocks all sessions for
+    /// that token. The test session remains the current session.
+    /// </summary>
+    Task EndTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns true if a test run is currently in progress for the given bot token hash
+    /// (i.e. at least one session for that token is blocked).
+    /// </summary>
+    Task<bool> IsTestRunInProgressAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken);
 }
 
 public interface IProxyRecordingFacade
@@ -125,9 +150,11 @@ internal sealed class RecordingProxyFacade(
     ITgBotSessionStorage storage,
     ISettingsStorage settingsStorage,
     IOptions<JsonOptions> jsonOptions,
-    IUpdateBroadcaster updateBroadcaster) : ISessionFacadeRead, ISessionUpdateFacade, IProxyRecordingFacade
+    IUpdateBroadcaster updateBroadcaster,
+    IUpdateNotifier updateNotifier) : ISessionFacadeRead, ISessionUpdateFacade, IProxyRecordingFacade
 {
     private readonly IUpdateBroadcaster _updateBroadcaster = updateBroadcaster;
+    private readonly IUpdateNotifier _updateNotifier = updateNotifier;
     public async Task<TgSession> GetOrCreateSessionAsync(
         string botTokenHash,
         CancellationToken cancellationToken)
@@ -156,9 +183,10 @@ internal sealed class RecordingProxyFacade(
             cancellationToken,
             botTokenHash: botTokenHash);
 
+        var tgBotId = storage.GetOrCreateTgBotId(botTokenHash);
         var session = storage.CreateTgSession(
             nonUniqueName,
-            botTokenHash: botTokenHash)
+            tgBotId)
             .Then(s => StorageToApplication(s, null));
 
         await settingsStorage.SetCurrentTgSessionAsync(
@@ -212,6 +240,8 @@ internal sealed class RecordingProxyFacade(
             dtmCreatedBetweenIncluding,
             dtmLastUpdatedBetweenIncluding,
             orderBy);
+
+        var debug = result.ToList();
 
         return [.. result.Select(s => StorageToApplication(s, settingsStorage.FindSettingsBySessionId(s.Id)))];
     }
@@ -438,6 +468,9 @@ internal sealed class RecordingProxyFacade(
             isProducedByBot,
             cancellationToken);
 
+        // This is the single recording choke point for emulator and recording-proxy modes.
+        // The update is committed at this point, so waiters can safely re-read the database.
+        _updateNotifier.Notify(sessionId);
         _ = _updateBroadcaster.BroadcastAsync(sessionId);
 
         return offset;
@@ -470,10 +503,10 @@ internal sealed class RecordingProxyFacade(
         var queueId = (int)updateRecord.Id.Value;
         update.Id = queueId;
 
-        if (settings is not null && settings.TgUserId is { } tgUserId)
+        if (settings is not null && settings.TgBot is { } bot && bot.TgUserId is { } tgUserId)
         {
-            PatchBotUser(update.Message?.From, tgUserId, settings.BotName);
-            PatchBotUser(update.MessageReaction?.User, tgUserId, settings.BotName);
+            PatchBotUser(update.Message?.From, tgUserId, bot.BotName);
+            PatchBotUser(update.MessageReaction?.User, tgUserId, bot.BotName);
         }
 
         return update;
@@ -498,9 +531,9 @@ internal sealed class RecordingProxyFacade(
         session.NonUniqueName,
         session.DtmCreated,
         session.DtmLastUpdated,
-        session.BotTokenHash,
-        settings?.BotName,
-        settings?.TgUserId,
+        session.TgBot?.BotTokenHash,
+        session.TgBot?.BotName,
+        session.TgBot?.TgUserId,
         settings is not null && settings.CurrentTgSessionId == session.Id
     );
 
@@ -535,5 +568,33 @@ internal sealed class RecordingProxyFacade(
         CancellationToken cancellationToken)
     {
         await settingsStorage.SetCurrentTgSessionAsync(botTokenHash, sessionId, cancellationToken);
+    }
+
+    public async Task<TgSession> BeginTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        var session = await storage.BeginTestRunAsync(botTokenHash, cancellationToken);
+
+        await settingsStorage.SetCurrentTgSessionAsync(
+            botTokenHash,
+            session.Id,
+            cancellationToken);
+
+        return StorageToApplication(session);
+    }
+
+    public async Task EndTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        await storage.EndTestRunAsync(botTokenHash, cancellationToken);
+    }
+
+    public async Task<bool> IsTestRunInProgressAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken)
+    {
+        return await storage.IsTestRunInProgressAsync(botTokenHash, cancellationToken);
     }
 }

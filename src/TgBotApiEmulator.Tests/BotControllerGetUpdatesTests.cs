@@ -44,8 +44,8 @@ public class BotControllerGetUpdatesTests
         _dbContext = new TgBotSessionContext(options);
         await _dbContext.Database.EnsureCreatedAsync();
 
-        var storage = new TgBotSessionStorage(_dbContext, TimeProvider.System);
-        var settingsStorageMock = new Mock<ISettingsStorage>();
+        var abortManagerMock = new Mock<IRetranslatedRequestManager>();
+        var storage = new TgBotSessionStorage(_dbContext, TimeProvider.System, abortManagerMock.Object);
         var jsonOptions = new OptionsWrapper<JsonOptions>(new JsonOptions());
         new JsonSerializerConfig().Configure(jsonOptions.Value);
 
@@ -53,16 +53,14 @@ public class BotControllerGetUpdatesTests
 
         _facade = new RecordingProxyFacade(
             storage,
-            settingsStorageMock.Object,
+            storage,
             jsonOptions,
-            broadcasterMock.Object);
+            broadcasterMock.Object,
+            new UpdateNotifier());
 
         _sessionId = (await _facade.GetOrCreateSessionAsync(
             HashHelper.Hash(Token),
             CancellationToken.None)).Id;
-
-        settingsStorageMock.Setup(s => s.FindCurrentTgSessionAsync(HashHelper.Hash(Token)))
-            .Returns(_sessionId);
 
         var clockMock = new Mock<IClock>();
         var totalWaitingMilliseconds = 0.0;

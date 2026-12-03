@@ -1,5 +1,10 @@
 ﻿namespace TgBotApiEmulator.Contracts;
 
+public readonly record struct TgBotId(long Value)
+{
+    public override string ToString() => Value.ToString();
+}
+
 public readonly record struct TgBotSettingsId(long Value)
 {
     public override string ToString() => Value.ToString();

@@ -6,6 +6,8 @@ public interface IEndpointRegistry
     RouteEndpoint GetAssertBotShouldSetMessageReaction();
     RouteEndpoint GetEmulatorMessage();
     RouteEndpoint GetEmulatorSetMessageReaction();
+    RouteEndpoint GetTestRunBegin();
+    RouteEndpoint GetTestRunEnd();
 }
 
 internal sealed class EndpointRegistry(
@@ -23,6 +25,12 @@ internal sealed class EndpointRegistry(
     private readonly Lazy<RouteEndpoint> _assertBotShouldSetMessageReaction = new(() =>
         endpointDataSources.GetByControllerAndAction("Assert", "WaitForMessageReactionFromBot"));
 
+    private readonly Lazy<RouteEndpoint> _testRunBegin = new(() =>
+        endpointDataSources.GetByControllerAndAction("Test", "BeginTestRun"));
+
+    private readonly Lazy<RouteEndpoint> _testRunEnd = new(() =>
+        endpointDataSources.GetByControllerAndAction("Test", "EndTestRun"));
+
     public RouteEndpoint GetAssertBotShouldSendMessage() => _assertBotShouldSendMessage.Value;
 
     public RouteEndpoint GetAssertBotShouldSetMessageReaction() => _assertBotShouldSetMessageReaction.Value;
@@ -30,6 +38,10 @@ internal sealed class EndpointRegistry(
     public RouteEndpoint GetEmulatorMessage() => _emulatorMessage.Value;
 
     public RouteEndpoint GetEmulatorSetMessageReaction() => _emulatorSetMessageReaction.Value;
+
+    public RouteEndpoint GetTestRunBegin() => _testRunBegin.Value;
+
+    public RouteEndpoint GetTestRunEnd() => _testRunEnd.Value;
 }
 
 internal static class Ext

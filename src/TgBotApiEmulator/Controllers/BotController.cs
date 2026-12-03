@@ -64,7 +64,7 @@ public sealed class BotController(
         };
     }
 
-    private async Task<TgSessionId> GetSessionIdAsync([FromRoute] string botPrefixedToken, CancellationToken cancellationToken)
+    private async Task<TgSessionId> GetSessionIdAsync(string botPrefixedToken, CancellationToken cancellationToken)
     {
         var botTokenHash = HashHelper.Hash(botPrefixedToken[3..]);
 

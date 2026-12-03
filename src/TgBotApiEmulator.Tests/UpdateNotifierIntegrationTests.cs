@@ -35,20 +35,21 @@ public class UpdateNotifierIntegrationTests
         _dbContext = new TgBotSessionContext(options);
         await _dbContext.Database.EnsureCreatedAsync();
 
-        var storage = new TgBotSessionStorage(_dbContext, TimeProvider.System);
-        var settingsStorageMock = new Mock<ISettingsStorage>();
+        var abortManagerMock = new Mock<IRetranslatedRequestManager>();
+        var storage = new TgBotSessionStorage(_dbContext, TimeProvider.System, abortManagerMock.Object);
         var jsonOptions = new OptionsWrapper<Microsoft.AspNetCore.Mvc.JsonOptions>(new Microsoft.AspNetCore.Mvc.JsonOptions());
         new JsonSerializerConfig().Configure(jsonOptions.Value);
 
         _broadcasterMock = new Mock<IUpdateBroadcaster>();
+        _notifier = new UpdateNotifier();
 
         _facade = new RecordingProxyFacade(
             storage,
-            settingsStorageMock.Object,
+            storage,
             jsonOptions,
-            _broadcasterMock.Object);
+            _broadcasterMock.Object,
+            _notifier);
 
-        _notifier = new UpdateNotifier(_broadcasterMock.Object);
         _reader = new UpdateReader(_facade, new Clock(), _notifier);
 
         _sessionA = (await _facade.GetOrCreateSessionAsync(HashHelper.Hash("tokenA"), CancellationToken.None)).Id;
@@ -70,11 +71,11 @@ public class UpdateNotifierIntegrationTests
     }
 
     /// <summary>
-    /// A waiter is woken promptly when an update for its session is recorded and
-    /// Notify is called, instead of polling to timeout.
+    /// A waiter is woken promptly when an update for its session is recorded, instead of
+    /// polling to timeout. The recording point itself notifies, without explicit calls.
     /// </summary>
     [Test]
-    public async Task WaitForUpdateAsync_ReturnsPromptlyWhenNotified()
+    public async Task WaitForUpdateAsync_ReturnsPromptlyWhenUpdateRecorded()
     {
         // Arrange
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -85,15 +86,14 @@ public class UpdateNotifierIntegrationTests
             TimeSpan.FromSeconds(10),
             cts.Token);
 
-        // Act: record an update for session A and notify.
+        // Act: record an update for session A; RecordingProxyFacade notifies waiters.
         await _facade!.RecordUpdateAsync(
             _sessionA,
             new Update { Message = new Message { Text = "hello" } },
             CancellationToken.None);
-        _notifier!.Notify(_sessionA);
 
         // Assert: the waiter completes promptly with the update.
-        var (update, elapsed, offset) = await waitTask;
+        var (update, elapsed, _) = await waitTask;
         Assert.That(update, Is.Not.Null);
         Assert.That(update!.Message?.Text, Is.EqualTo("hello"));
         Assert.That(elapsed.TotalMilliseconds, Is.LessThan(1000));
@@ -114,25 +114,23 @@ public class UpdateNotifierIntegrationTests
             TimeSpan.FromSeconds(10),
             cts.Token);
 
-        // Act: record and notify for session B only.
+        // Act: record an update for session B only.
         await _facade!.RecordUpdateAsync(
             _sessionB,
             new Update { Message = new Message { Text = "for B" } },
             CancellationToken.None);
-        _notifier!.Notify(_sessionB);
 
         // Assert: the waiter for session A stays un-woken for a short window
         // (updates for another session must not wake it). The waiter is blocked on
         // the notifier during this delay, so no concurrent EF access occurs.
         await Task.Delay(250);
-        Assert.That(waitTask.IsCompleted, Is.False, "Session A waiter was woken by a notification for session B.");
+        Assert.That(waitTask.IsCompleted, Is.False, "Session A waiter was woken by an update for session B.");
 
-        // Now record an update for session A and notify session A -> it completes.
+        // Now record an update for session A -> the waiter completes.
         await _facade!.RecordUpdateAsync(
             _sessionA,
             new Update { Message = new Message { Text = "for A" } },
             CancellationToken.None);
-        _notifier!.Notify(_sessionA);
 
         var (update, _, _) = await waitTask;
         Assert.That(update, Is.Not.Null);
@@ -140,19 +138,21 @@ public class UpdateNotifierIntegrationTests
     }
 
     /// <summary>
-    /// SubscribeAsync completes when Notify is called after subscribing.
+    /// The recording point broadcasts exactly once per recorded update: the notifier only
+    /// signals waiters and does not broadcast a second time.
     /// </summary>
     [Test]
-    public async Task SubscribeAsync_ThenNotify_ReturnsCompleted()
+    public async Task RecordUpdateAsync_BroadcastsExactlyOnce()
     {
-        // Arrange
-        var task = _notifier!.SubscribeAsync(_sessionA, CancellationToken.None);
-        Assert.That(task.IsCompleted, Is.False);
-
         // Act
-        _notifier!.Notify(_sessionA);
+        await _facade!.RecordUpdateAsync(
+            _sessionA,
+            new Update { Message = new Message { Text = "once" } },
+            CancellationToken.None);
 
         // Assert
-        Assert.That(task.IsCompleted, Is.True);
+        _broadcasterMock!.Verify(
+            b => b.BroadcastAsync(_sessionA),
+            Times.Once);
     }
 }

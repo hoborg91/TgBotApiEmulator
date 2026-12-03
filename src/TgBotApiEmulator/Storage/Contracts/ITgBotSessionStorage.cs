@@ -37,7 +37,14 @@ internal interface ITgBotSessionStorage
 
     TgSession CreateTgSession(
         string nonUniqueName,
-        string? botTokenHash = null);
+        TgBotId tgBotId,
+        TgBotSettingsId? tgBotSettingsId = null);
+
+    /// <summary>
+    /// Returns the <see cref="TgBotId"/> for the given bot token hash, creating the
+    /// <see cref="TgBot"/> if it does not exist yet.
+    /// </summary>
+    TgBotId GetOrCreateTgBotId(string botTokenHash);
 
     Task<TgSession?> RenameTgSessionAsync(
         TgSessionId sessionId,
@@ -117,5 +124,38 @@ internal interface ITgBotSessionStorage
     Task SetLastReceivedUpdateRecordIdAsync(
         TgSessionId tgSessionId,
         TgSessionRecordId recordId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Starts a test run for the given bot token hash: creates a new session,
+    /// blocks all other (non-deleted) sessions for that token so they cannot
+    /// receive updates or be selected as active, and returns the new session.
+    /// </summary>
+    Task<TgSession> BeginTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ends a test run for the given bot token hash: unblocks all (non-deleted)
+    /// sessions for that token. The test session remains the current session.
+    /// </summary>
+    Task EndTestRunAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns true if a test run is currently active for the given bot token hash
+    /// (i.e. only the current session may receive updates).
+    /// </summary>
+    Task<bool> IsTestRunInProgressAsync(
+        string botTokenHash,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Returns all (non-deleted) sessions for the given bot token hash,
+    /// regardless of whether they are the current session.
+    /// </summary>
+    Task<IEnumerable<TgSession>> GetSessionsByTokenAsync(
+        string botTokenHash,
         CancellationToken cancellationToken);
 }

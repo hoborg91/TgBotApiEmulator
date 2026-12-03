@@ -235,6 +235,43 @@ public class UpdateReaderTests
     }
 
     /// <summary>
+    /// A zero timeout performs a single query and returns immediately, without waiting.
+    /// </summary>
+    [Test]
+    public async Task ZeroTimeout_ReturnsImmediately()
+    {
+        // Arrange
+        const int InitialOffsetValue = 1001;
+        var totalWaitingMilliseconds = 0.0;
+
+        _clockMock.SetupStopwatchAndDelay(
+            () => totalWaitingMilliseconds,
+            v => totalWaitingMilliseconds = v);
+
+        _recordingProxyFacadeReadMock.SetupGetOrderedUpdatesAsync(
+            () => totalWaitingMilliseconds,
+            []);
+
+        // Act
+        var (update, elapsed, offset) = await Sut.WaitForUpdateAsync(
+            _tgSessionId,
+            new TgSessionRecordId(InitialOffsetValue),
+            _ => true,
+            TimeSpan.Zero,
+            CancellationToken.None
+        );
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(update, Is.Null);
+            Assert.That(elapsed, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(offset.Value, Is.EqualTo(InitialOffsetValue));
+            Assert.That(totalWaitingMilliseconds, Is.Zero);
+        });
+    }
+
+    /// <summary>
     /// Check input. Offset
     /// </summary>
     [Test]

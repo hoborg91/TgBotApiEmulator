@@ -16,7 +16,8 @@ public interface IUpdateReader
 internal sealed class UpdateReader(
     ISessionFacadeRead sessionFacadeRead,
     IClock clock,
-    IUpdateNotifier? updateNotifier = null) : IUpdateReader
+    IUpdateNotifier? updateNotifier = null,
+    ILogger<UpdateReader>? logger = null) : IUpdateReader
 {
     private readonly TimeSpan _step = TimeSpan.FromMilliseconds(100);
 
@@ -28,6 +29,7 @@ internal sealed class UpdateReader(
         CancellationToken cancellationToken,
         bool excludeProducedByBot = false)
     {
+        logger?.LogInformation("WaitForUpdateAsync, Session {SessionId}", sessionId);
         if (offset.Value < 0)
         {
             throw new ArgumentOutOfRangeException(
@@ -42,8 +44,6 @@ internal sealed class UpdateReader(
                 $"Timeout must be either a zero or more than {_step}.");
         }
 
-        var waitingMilliseconds = 0.0;
-
         // Telegram semantics: the offset is the identifier of the first update to be returned,
         // i.e. the border is INCLUSIVE. The reader looks for updates with an ID >= offset.
         var nextOffset = offset;
@@ -52,6 +52,11 @@ internal sealed class UpdateReader(
         var sw = clock.StartStopwatch();
         while (true)
         {
+            // Capture the notification version BEFORE reading the database. An update recorded
+            // concurrently then either bumps the version (so the wait below returns immediately)
+            // or is already visible to the query. No wakeup can be lost.
+            var observedVersion = updateNotifier?.GetVersion(sessionId) ?? 0;
+
             var updates = await sessionFacadeRead.GetOrderedUpdatesAsync(
                 sessionId,
                 cancellationToken,
@@ -67,7 +72,7 @@ internal sealed class UpdateReader(
 
                 if (filter(update))
                 {
-                    return (update, TimeSpan.FromMilliseconds(waitingMilliseconds), observedOffset);
+                    return (update, sw.Elapsed, observedOffset);
                 }
             }
 
@@ -78,44 +83,28 @@ internal sealed class UpdateReader(
             }
 
             var elapsed = sw.Elapsed;
-            if (elapsed > timeout)
+            if (timeout == TimeSpan.Zero || elapsed >= timeout)
             {
                 return (null, elapsed, observedOffset);
             }
 
-            // Wait for a notification about a new update (bounded by the remaining timeout),
-            // then re-poll the database. Falls back to a plain delay when no notifier is
-            // available (for example in unit tests that drive timing via IClock).
-            // We wait whenever we have not yet strictly passed the timeout, so that the
-            // stopwatch can advance and the elapsed > timeout check can eventually fire.
-            if (elapsed <= timeout)
+            var remaining = timeout - elapsed;
+
+            if (updateNotifier is not null)
             {
-                var remaining = timeout - elapsed;
-                var waitTimeout = remaining > TimeSpan.Zero
-                    ? (remaining < _step ? remaining : _step)
-                    : _step;
-
-                using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                waitCts.CancelAfter(waitTimeout);
-
-                try
-                {
-                    if (updateNotifier is not null)
-                    {
-                        await updateNotifier.SubscribeAsync(sessionId, waitCts.Token);
-                    }
-                    else
-                    {
-                        await clock.Delay(waitTimeout, cancellationToken);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    // Notification timeout or cancellation: loop and re-check elapsed/timeout.
-                }
+                // Event-driven: sleep for the whole remaining time and rely on Notify.
+                await updateNotifier.WaitForChangeAsync(
+                    sessionId,
+                    observedVersion,
+                    remaining,
+                    cancellationToken);
             }
-
-            waitingMilliseconds = elapsed.TotalMilliseconds;
+            else
+            {
+                // Fallback for unit tests that drive timing via IClock: poll in small steps.
+                var delay = remaining < _step ? remaining : _step;
+                await clock.Delay(delay, cancellationToken);
+            }
         }
     }
 }

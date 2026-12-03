@@ -34,3 +34,6 @@ update-contracts:
 test:
     dotnet test ./src/TgBotApiEmulator.Tests/TgBotApiEmulator.Tests.csproj
     npm --prefix ./src/tgbotapiemulator-webgui run test:gui
+
+run-kibana:
+     docker compose -f ./src/dev-toolbox/kibana.yaml up

@@ -87,19 +87,25 @@ public class TestController(
 
     [HttpPost("bot/{botToken}/sessions")]
     [HttpPost("bot/hash/{botTokenHash}/sessions")]
-    public async Task<TgSession> CreateSessionByTokenAndSetActiveAsync(
+    public async Task<IActionResult> CreateSessionByTokenAndSetActiveAsync(
         [FromRoute] string? botToken,
         [FromRoute] string? botTokenHash,
         [FromBody] CreateSessionRequest request,
         CancellationToken cancellationToken)
     {
         var hash = ResolveHash(botToken, botTokenHash);
+
+        if (await facadeWrite.IsTestRunInProgressAsync(hash, cancellationToken))
+        {
+            return Conflict();
+        }
+
         var session = await facadeWrite.CreateSessionAsync(
             hash,
             request.Name,
             request.BotName,
             cancellationToken);
-        return new TgSession(session.Id, session.NonUniqueName, session.DtmCreated, session.DtmLastUpdated, session.BotTokenHash, session.BotName, session.TgUserId, session.IsActive);
+        return Ok(new TgSession(session.Id, session.NonUniqueName, session.DtmCreated, session.DtmLastUpdated, session.BotTokenHash, session.BotName, session.TgUserId, session.IsActive));
     }
 
     [HttpPost("bot/{botToken}/sessions/{sessionId}/set-active")]
@@ -111,10 +117,36 @@ public class TestController(
         CancellationToken cancellationToken)
     {
         var hash = ResolveHash(botToken, botTokenHash);
+
+        if (await facadeWrite.IsTestRunInProgressAsync(hash, cancellationToken))
+        {
+            return Conflict();
+        }
+
         await facadeWrite.SetCurrentSessionAsync(
             hash,
             new TgSessionId(sessionId),
             cancellationToken);
+        return Ok();
+    }
+
+    [HttpPost("bot/{botToken}/test-run/begin")]
+    public async Task<TgSession> BeginTestRunAsync(
+        [FromRoute] string botToken,
+        CancellationToken cancellationToken)
+    {
+        var hash = HashHelper.Hash(botToken);
+        var session = await facadeWrite.BeginTestRunAsync(hash, cancellationToken);
+        return new TgSession(session.Id, session.NonUniqueName, session.DtmCreated, session.DtmLastUpdated, session.BotTokenHash, session.BotName, session.TgUserId, session.IsActive);
+    }
+
+    [HttpPost("bot/{botToken}/test-run/end")]
+    public async Task<IActionResult> EndTestRunAsync(
+        [FromRoute] string botToken,
+        CancellationToken cancellationToken)
+    {
+        var hash = HashHelper.Hash(botToken);
+        await facadeWrite.EndTestRunAsync(hash, cancellationToken);
         return Ok();
     }
 
@@ -162,7 +194,7 @@ public class TestController(
         var updates = await facade.GetOrderedUpdatesAsync(
             session.Id,
             cancellationToken);
-        var bytes = postmanFacade.MakeUtf8Bytes(updates);
+        var bytes = postmanFacade.MakeUtf8Bytes(updates, session.NonUniqueName);
         return File(bytes, MediaTypeNames.Application.Json, $"{session.NonUniqueName}.json");
     }
 }

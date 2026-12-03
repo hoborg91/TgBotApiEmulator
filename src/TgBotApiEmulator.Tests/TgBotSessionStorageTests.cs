@@ -32,8 +32,8 @@ public class TgBotSessionStorageTests
         // Arrange
         await using var connection = await OpenInMemoryConnectionAsync();
         await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
-        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System);
-        var session = storage.CreateTgSession("session", botTokenHash: "token-hash");
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, new RetranslatedRequestManager());
+        var session = storage.CreateTgSession("session", storage.GetOrCreateTgBotId("hash"));
 
         await storage.RecordUpdateAsync(
             session.Id,
@@ -106,8 +106,8 @@ public class TgBotSessionStorageTests
         // Arrange
         await using var connection = await OpenInMemoryConnectionAsync();
         await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
-        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System);
-        var session = storage.CreateTgSession("session", botTokenHash: "token-hash");
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, new RetranslatedRequestManager());
+        var session = storage.CreateTgSession("session", storage.GetOrCreateTgBotId("hash"));
 
         await storage.RecordUpdateAsync(
             session.Id,
@@ -169,8 +169,8 @@ public class TgBotSessionStorageTests
         // Arrange
         await using var connection = await OpenInMemoryConnectionAsync();
         await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
-        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System);
-        var session = storage.CreateTgSession("session", botTokenHash: "token-hash");
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, new RetranslatedRequestManager());
+        var session = storage.CreateTgSession("session", storage.GetOrCreateTgBotId("hash"));
 
         var first = await storage.RecordUpdateAsync(
             session.Id,
@@ -223,12 +223,11 @@ public class TgBotSessionStorageTests
         // Arrange
         await using var connection = await OpenInMemoryConnectionAsync();
         await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
-        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System);
-        var settings = new SettingsStorage(dbContext, new RetranslatedRequestManager());
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, new RetranslatedRequestManager());
 
-        var s1 = storage.CreateTgSession("session1", botTokenHash: "hash");
-        var s2 = storage.CreateTgSession("session2", botTokenHash: "hash");
-        await settings.SetCurrentTgSessionAsync("hash", s1.Id, CancellationToken.None);
+        var s1 = storage.CreateTgSession("session1", storage.GetOrCreateTgBotId("hash"));
+        var s2 = storage.CreateTgSession("session2", storage.GetOrCreateTgBotId("hash"));
+        await storage.SetCurrentTgSessionAsync("hash", s1.Id, CancellationToken.None);
 
         var allBefore = (await storage.GetTgSessionsAsync(null, CancellationToken.None)).ToArray();
         Assert.That(allBefore, Has.Length.EqualTo(2));
@@ -250,7 +249,7 @@ public class TgBotSessionStorageTests
             Assert.That(s1Record.IsDeleted, Is.True);
 
             // Current session cleared for the bot -> not active
-            Assert.That(settings.FindCurrentTgSessionAsync("hash"), Is.Null);
+            Assert.That(storage.FindCurrentTgSessionAsync("hash"), Is.Null);
         });
 
         // Deleting a non-existent session returns false
@@ -271,10 +270,76 @@ public class TgBotSessionStorageTests
         await using var connection = await OpenInMemoryConnectionAsync();
         await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
         var abortManager = new Mock<IRetranslatedRequestManager>();
-        var settings = new SettingsStorage(dbContext, abortManager.Object);
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, abortManager.Object);
 
         // Act
-        await settings.SetCurrentTgSessionAsync("hash", new TgSessionId(1), CancellationToken.None);
+        await storage.SetCurrentTgSessionAsync("hash", new TgSessionId(1), CancellationToken.None);
+
+        // Assert
+        abortManager.Verify(m => m.AbortPendingRequests("hash"), Times.Once);
+    }
+
+    /// <summary>
+    /// Changing the operating mode invalidates in-flight retranslated requests, because
+    /// they would otherwise record responses under the previous mode.
+    /// </summary>
+    [Test]
+    public async Task SetOperatingModeAsync_ChangedMode_AbortsPendingRetranslatedRequests()
+    {
+        // Arrange
+        await using var connection = await OpenInMemoryConnectionAsync();
+        await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
+        var abortManager = new Mock<IRetranslatedRequestManager>();
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, abortManager.Object);
+
+        await storage.SetOperatingModeAsync("hash", OperatingMode.Emulator, CancellationToken.None);
+        abortManager.Invocations.Clear();
+
+        // Act
+        await storage.SetOperatingModeAsync("hash", OperatingMode.RecordingProxy, CancellationToken.None);
+
+        // Assert
+        abortManager.Verify(m => m.AbortPendingRequests("hash"), Times.Once);
+    }
+
+    /// <summary>
+    /// Re-applying the same operating mode creates a new settings record but changes nothing,
+    /// so it must not abort in-flight retranslated requests.
+    /// </summary>
+    [Test]
+    public async Task SetOperatingModeAsync_SameMode_DoesNotAbortPendingRetranslatedRequests()
+    {
+        // Arrange
+        await using var connection = await OpenInMemoryConnectionAsync();
+        await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
+        var abortManager = new Mock<IRetranslatedRequestManager>();
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, abortManager.Object);
+
+        await storage.SetOperatingModeAsync("hash", OperatingMode.Emulator, CancellationToken.None);
+        abortManager.Invocations.Clear();
+
+        // Act
+        await storage.SetOperatingModeAsync("hash", OperatingMode.Emulator, CancellationToken.None);
+
+        // Assert
+        abortManager.Verify(m => m.AbortPendingRequests("hash"), Times.Never);
+    }
+
+    /// <summary>
+    /// Starting a test run switches the mode and the test-run state, so in-flight
+    /// retranslated requests must be aborted.
+    /// </summary>
+    [Test]
+    public async Task BeginTestRunAsync_AbortsPendingRetranslatedRequests()
+    {
+        // Arrange
+        await using var connection = await OpenInMemoryConnectionAsync();
+        await using var dbContext = new TgBotSessionContext(CreateOptions(connection));
+        var abortManager = new Mock<IRetranslatedRequestManager>();
+        var storage = new TgBotSessionStorage(dbContext, TimeProvider.System, abortManager.Object);
+
+        // Act
+        await storage.BeginTestRunAsync("hash", CancellationToken.None);
 
         // Assert
         abortManager.Verify(m => m.AbortPendingRequests("hash"), Times.Once);

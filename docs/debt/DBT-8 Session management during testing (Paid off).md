@@ -1,4 +1,4 @@
-# DBT-7 Session management during testing
+# DBT-8 Session management during testing (Paid off)
 
 **As a** developer using the Emulator for regression testing, **I find that it is increasingly**
 - frustrating **to** to see test updates right after real updates in the same session **because** it is hard to distinguish (1) test and real updates and (2) test updates from different Postman collection runs.

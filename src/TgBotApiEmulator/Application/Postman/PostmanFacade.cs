@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Telegram.Bot.Types;
 using TgBotApiEmulator.Controllers;
 
@@ -8,7 +9,8 @@ namespace TgBotApiEmulator.Application.Postman;
 public interface IPostmanFacade
 {
     byte[] MakeUtf8Bytes(
-        IReadOnlyCollection<Update> updates);
+        IReadOnlyCollection<Update> updates,
+        string collectionName);
 }
 
 internal sealed class PostmanFacade(
@@ -37,22 +39,31 @@ internal sealed class PostmanFacade(
     };
 
     public byte[] MakeUtf8Bytes(
-        IReadOnlyCollection<Update> updates)
+        IReadOnlyCollection<Update> updates,
+        string collectionName)
     {
         var emulatorHostVariableName = "emulatorUrl";
         var recentOffsetVariableName = "recentOffset";
         var botTokenVariableName = "botToken";
-        var postmanItems = updates
+        var postmanItems = new List<PostmanSingleItem>
+        {
+            CreateBeginTestRunItem(
+                "{{" + emulatorHostVariableName + "}}",
+                endpointRegistry.GetTestRunBegin())
+        };
+        postmanItems.AddRange(updates
             .Select(u => ToPostmanItem(
                 u,
                 "{{" + emulatorHostVariableName + "}}",
                 "{{" + botTokenVariableName + "}}",
-                recentOffsetVariableName))
-            .ToList();
+                recentOffsetVariableName)));
+        postmanItems.Add(CreateEndTestRunItem(
+            "{{" + emulatorHostVariableName + "}}",
+                endpointRegistry.GetTestRunEnd()));
 
         var myCollection = new PostmanCollection(
             new PostmanInfo(
-                "My.Test",
+                collectionName,
                 new Uri("https://schema.getpostman.com/json/collection/v2.1.0/collection.json")),
             [.. postmanItems],
             [
@@ -81,6 +92,51 @@ internal sealed class PostmanFacade(
         return bytes;
     }
 
+    private static PostmanSingleItem CreateBeginTestRunItem(
+        string emulatorHostTemplate,
+        RouteEndpoint endpoint)
+    {
+        return new PostmanSingleItem(
+            "Begin test run",
+            [],
+            new PostmanRequest(
+                "POST",
+                [],
+                new PostmanRequestBody(
+                    "raw",
+                    "{}",
+                    new PostmanRequestBodyOptions(
+                        new PostmanRequestBodyOptionsRaw("json"))),
+                new PostmanRequestUrl(
+                    GetPostmanRequestUrl(emulatorHostTemplate, endpoint).Raw,
+                    GetPostmanRequestUrl(emulatorHostTemplate, endpoint).Host,
+                    GetPostmanRequestUrl(emulatorHostTemplate, endpoint).Path)),
+            []);
+    }
+
+    private static PostmanSingleItem CreateEndTestRunItem(
+        string emulatorHostTemplate,
+        RouteEndpoint endpoint)
+    {
+        var url = GetPostmanRequestUrl(emulatorHostTemplate, endpoint);
+        return new PostmanSingleItem(
+            "End test run",
+            [],
+            new PostmanRequest(
+                "POST",
+                [],
+                new PostmanRequestBody(
+                    "raw",
+                    "{}",
+                    new PostmanRequestBodyOptions(
+                        new PostmanRequestBodyOptionsRaw("json"))),
+                new PostmanRequestUrl(
+                    url.Raw,
+                    url.Host,
+                    url.Path)),
+            []);
+    }
+
     private PostmanRequestUrl GetPostmanRequestUrlForEmulateMessage(string host) =>
         GetPostmanRequestUrl(host, endpointRegistry.GetEmulatorMessage());
 
@@ -95,10 +151,25 @@ internal sealed class PostmanFacade(
 
     private static PostmanRequestUrl GetPostmanRequestUrl(string host, RouteEndpoint endpoint)
     {
+        var pathSegmentsWithDoubleBrackets = endpoint.RoutePattern.PathSegments
+            .Select(segment =>
+            {
+                return string.Join(
+                    string.Empty,
+                    segment.Parts.Select(part => part switch
+                    {
+                        RoutePatternLiteralPart literalPart => literalPart.Content,
+                        RoutePatternParameterPart parameterPart => $"{{{{{parameterPart.Name}}}}}",
+                        RoutePatternSeparatorPart separatorPart => separatorPart.Content,
+                        _ => throw new NotSupportedException(),
+                    }));
+            })
+            .ToArray();
+
         return new PostmanRequestUrl(
-            $"{host}/{endpoint.RoutePattern.RawText}",
+            $"{host}/{string.Join("/", pathSegmentsWithDoubleBrackets)}",
             [host],
-            endpoint.RoutePattern.RawText!.Split('/') // TODO Explore endpoint.RoutePattern.PathSegments instead of RawText.Split('/')
+            pathSegmentsWithDoubleBrackets
         );
     }
 

@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Elastic.Extensions.Logging" Version="9.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Proxies" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SQLite" Version="10.0.12" />
