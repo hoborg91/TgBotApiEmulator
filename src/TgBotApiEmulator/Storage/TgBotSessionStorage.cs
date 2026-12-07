@@ -663,6 +663,7 @@ internal sealed class TgBotSessionStorage(
     {
         var settings = (dbContext.TgBotSettings
             ?? throw new Exception())
+            .AsNoTracking()
             .Where(s => s.TgBotId == tgBotId && s.IsActive)
             .ToList();
 
