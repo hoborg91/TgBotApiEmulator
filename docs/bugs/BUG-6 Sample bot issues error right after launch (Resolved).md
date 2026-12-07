@@ -1,4 +1,4 @@
-# BUG-6 Sample bot issues error right after launch
+# BUG-6 Sample bot issues error right after launch (Resolved)
 
 Sometimes it is necessary to launch the sample bot twice, because at the first launch it issues an error right after the launch.
 

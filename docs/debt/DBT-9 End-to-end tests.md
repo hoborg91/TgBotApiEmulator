@@ -10,4 +10,3 @@ User stories should be covered by end-end tests.
 ## Affected use cases
 
 - UST-1 Record interaction with bot and replay it
-- UST-2 Live updates

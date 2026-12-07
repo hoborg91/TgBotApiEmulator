@@ -15,10 +15,10 @@ You can use the Emulator to record some proper interaction of users with the bot
 1. Run the Emulator and your bot. Aim your bot at the Emulator (instead of Telegram servers). The default Emulator address is http://localhost:5134. Now the Emulator will translate the bot calls to Telegram servers, record both the calls and Telegram responses.
 
 ```pwsh
-docker compose -f ./src/docker-compose.yml up
+docker compose -f ./src/docker-compose.yml up --pull always
 ```
 
-2. Interact with the bot as usual and utilize the bot functionality which you want to cover by regression tests. Once you done, make Postman collection representing that interaction. Example:
+2. Interact with the bot as usual and utilize the bot functionality which you want to cover by regression tests. Once you done, make Postman collection representing that interaction via GUI (http://localhost:3000/) or command line. Example:
 
 ```pwsh
 $Env:TOKEN = "1234567891:abcdefghijklmnopqrstuvwxyz123456789"

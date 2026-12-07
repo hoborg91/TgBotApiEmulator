@@ -36,13 +36,18 @@ internal sealed class RecordingProxyMiddleware(
 
         var botTokenHash = HashHelper.Hash(botToken!);
 
-        using var registration = abortManager.RegisterRequest(botTokenHash);
-
         var tgBotApiMethod = GetTgBotApiMethod(path);
 
         var sessionId = (await sessionFacade.GetOrCreateSessionAsync(
             botTokenHash,
             cancellationToken)).Id;
+
+        // Register the abortable request only after the session/settings transition above.
+        // GetOrCreateSessionAsync may create the first session and switch settings, which
+        // aborts pending requests via AbortPendingRequests. Registering beforehand would
+        // cancel this very request's token before SendAsync, causing a spurious
+        // TaskCanceledException (BUG-6: sample bot fails right after first launch).
+        using var registration = abortManager.RegisterRequest(botTokenHash);
 
         await facade.RecordBotRequestAsync(
             sessionId,

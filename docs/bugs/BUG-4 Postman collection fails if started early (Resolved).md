@@ -1,4 +1,4 @@
-# BUG-4 Postman collection fails if started early
+# BUG-4 Postman collection fails if started early (Resolved)
 
 There is a delay between the request retranslation is being turned off and bot starts to receive updates from the Emulator (not the Telegram servers). If one runs the corresponding Postman collection during that period it is likely fail because the bot does not receive updates produced by that Postman collection.
 

@@ -1,4 +1,4 @@
-# BUG-5 Screen is not scrolled to the last message
+# BUG-5 Screen is not scrolled to the last message (Resolved)
 
 When a sequence of new messages arrive then the player screen is scrolled to bottom only on first message. While next messages arrive, they are visualized on the screen (that's good), but the screen is not scrolled to bottom to the new messages (that's bad).
 
