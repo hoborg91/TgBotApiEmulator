@@ -8,8 +8,9 @@ using TgBotApiEmulator.Middleware;
 using TgBotApiEmulator.Storage;
 using TgBotApiEmulator.Storage.Contracts;
 
-[assembly: InternalsVisibleTo("TgBotApiEmulator.Tests")] // Required by TgBotApiEmulator.Tests.csproj
 [assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")] // Required by Moq 4.20.72 NuGet package in TgBotApiEmulator.Tests.csproj
+[assembly: InternalsVisibleTo("TgBotApiEmulator.Tests.EndToEnd")] // Required by TgBotApiEmulator.Tests.EndToEnd.csproj (WebApplicationFactory<Program>)
+[assembly: InternalsVisibleTo("TgBotApiEmulator.Tests.Unit")] // Required by TgBotApiEmulator.Tests.Unit.csproj
 
 var builder = WebApplication.CreateBuilder(args);
 

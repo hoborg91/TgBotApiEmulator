@@ -58,6 +58,9 @@ jobs:
     - name: Build
       run: dotnet build $SOLUTION_PATH --configuration $CONFIGURATION
 
+    - name: Install newman (Postman collection runner)
+      run: npm install -g newman
+
     - name: Test (.NET)
       run: dotnet test $SOLUTION_PATH --verbosity normal --configuration $CONFIGURATION
 

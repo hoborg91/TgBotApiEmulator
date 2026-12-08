@@ -32,7 +32,8 @@ update-contracts:
     npx openapi-typescript http://localhost:5134/swagger/v1/swagger.json -o ./src/tgbotapiemulator-webgui/app/contracts/emulator-api.g.d.ts
 
 test:
-    dotnet test ./src/TgBotApiEmulator.Tests/TgBotApiEmulator.Tests.csproj
+    dotnet test ./src/TgBotApiEmulator.Tests.Unit/TgBotApiEmulator.Tests.Unit.csproj
+    dotnet test ./src/TgBotApiEmulator.Tests.EndToEnd/TgBotApiEmulator.Tests.EndToEnd.csproj
     npm --prefix ./src/tgbotapiemulator-webgui run test:gui
 
 run-kibana:

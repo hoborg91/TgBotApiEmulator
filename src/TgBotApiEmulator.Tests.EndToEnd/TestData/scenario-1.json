@@ -1,0 +1,241 @@
+{
+  "name": "scenario-1",
+  "comment": "(1) User texts \"hi\", bot replies text length; (2) user texts \"reaction\", bot sets reaction and replies text length",
+  "exchanges": [
+    {
+      "request": {
+        "verb": "POST",
+        "method": "getMe",
+        "headers": { "Host": "localhost:5134", "Content-Length": "0" },
+        "body": null
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "id": 1234567890,
+            "is_bot": true,
+            "first_name": "Bot Under Test",
+            "username": "bot_under_test",
+            "active_usernames": ["bot_under_test"],
+            "can_join_groups": true,
+            "can_read_all_group_messages": true,
+            "supports_inline_queries": false,
+            "needs_inline_query_location": false,
+            "supports_guest_queries": false,
+            "can_connect_to_business": false,
+            "has_main_web_app": false,
+            "has_topics_enabled": false,
+            "has_topic_sidebar": false,
+            "allows_users_to_create_topics": false,
+            "can_manage_bots": false,
+            "supports_join_request_queries": false
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "deleteWebhook",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "2" },
+        "body": {}
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": true,
+          "description": "Webhook is already deleted"
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "getUpdates",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "35" },
+        "body": { "offset": -1, "limit": 1, "timeout": 0 }
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": []
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "getUpdates",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "557" },
+        "body": {
+          "offset": 0,
+          "limit": 100,
+          "timeout": 100,
+          "allowed_updates": ["message", "edited_message", "channel_post", "edited_channel_post", "business_connection", "business_message", "edited_business_message", "deleted_business_messages", "guest_message", "message_reaction", "message_reaction_count", "inline_query", "chosen_inline_result", "callback_query", "shipping_query", "pre_checkout_query", "purchased_paid_media", "poll", "poll_answer", "my_chat_member", "chat_member", "chat_join_request", "chat_boost", "removed_chat_boost", "managed_bot", "subscription", "stopped_message_generation"]
+        }
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 543211885,
+              "message": {
+                "message_id": 638,
+                "from": {
+                  "id": 112233445,
+                  "is_bot": false,
+                  "first_name": "J",
+                  "last_name": "Doe",
+                  "username": "j_doe",
+                  "language_code": "en"
+                },
+                "chat": {
+                  "id": 112233445,
+                  "first_name": "J",
+                  "last_name": "Doe",
+                  "username": "j_doe",
+                  "type": "private"
+                },
+                "date": 1796668110,
+                "text": "hi"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "sendMessage",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "46" },
+        "body": { "chat_id": 112233445, "text": "Text length: 2." }
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 639,
+            "from": {
+              "id": 1234567890,
+              "is_bot": true,
+              "first_name": "Bot Under Test",
+              "username": "bot_under_test"
+            },
+            "chat": {
+              "id": 112233445,
+              "first_name": "J",
+              "last_name": "Doe",
+              "username": "j_doe",
+              "type": "private"
+            },
+            "date": 1796668111,
+            "text": "Text length: 2."
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "getUpdates",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "565" },
+        "body": {
+          "offset": 543211886,
+          "limit": 100,
+          "timeout": 100,
+          "allowed_updates": ["message", "edited_message", "channel_post", "edited_channel_post", "business_connection", "business_message", "edited_business_message", "deleted_business_messages", "guest_message", "message_reaction", "message_reaction_count", "inline_query", "chosen_inline_result", "callback_query", "shipping_query", "pre_checkout_query", "purchased_paid_media", "poll", "poll_answer", "my_chat_member", "chat_member", "chat_join_request", "chat_boost", "removed_chat_boost", "managed_bot", "subscription", "stopped_message_generation"]
+        }
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": [
+            {
+              "update_id": 543211886,
+              "message": {
+                "message_id": 640,
+                "from": {
+                  "id": 112233445,
+                  "is_bot": false,
+                  "first_name": "J",
+                  "last_name": "Doe",
+                  "username": "j_doe",
+                  "language_code": "en"
+                },
+                "chat": {
+                  "id": 112233445,
+                  "first_name": "J",
+                  "last_name": "Doe",
+                  "username": "j_doe",
+                  "type": "private"
+                },
+                "date": 1796668116,
+                "text": "reaction"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "setMessageReaction",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "91" },
+        "body": {
+          "chat_id": 112233445,
+          "message_id": 640,
+          "reaction": [{ "type": "emoji", "emoji": "👍" }]
+        }
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": true
+        }
+      }
+    },
+    {
+      "request": {
+        "verb": "POST",
+        "method": "sendMessage",
+        "headers": { "Host": "localhost:5134", "Content-Type": "application/json; charset=utf-8", "Content-Length": "46" },
+        "body": { "chat_id": 112233445, "text": "Text length: 8." }
+      },
+      "response": {
+        "statusCode": 200,
+        "body": {
+          "ok": true,
+          "result": {
+            "message_id": 641,
+            "from": {
+              "id": 1234567890,
+              "is_bot": true,
+              "first_name": "Bot Under Test",
+              "username": "bot_under_test"
+            },
+            "chat": {
+              "id": 112233445,
+              "first_name": "J",
+              "last_name": "Doe",
+              "username": "j_doe",
+              "type": "private"
+            },
+            "date": 1796668117,
+            "text": "Text length: 8."
+          }
+        }
+      }
+    }
+  ]
+}
