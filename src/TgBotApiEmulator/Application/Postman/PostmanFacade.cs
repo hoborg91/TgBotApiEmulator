@@ -272,7 +272,7 @@ internal sealed class PostmanFacade(
                     AfterOffset: 0,
                     ChatId: 1,
                     MessageRegexPattern: botMessage.Text ?? ".*",
-                    TimeoutMilliseconds: 2000),
+                    TimeoutMilliseconds: 5000),
                 _opts1,
                 ("after_offset", recentOffsetString));
 
@@ -329,7 +329,7 @@ internal sealed class PostmanFacade(
                     ChatId: 1,
                     MessageId: botMessageReaction.MessageId,
                     ReactionType: emojis.Single(),
-                    TimeoutMilliseconds: 2000),
+                    TimeoutMilliseconds: 5000),
                 _opts1,
                 ("after_offset", recentOffsetString));
 
