@@ -96,6 +96,7 @@ internal sealed class PostmanFacade(
         string emulatorHostTemplate,
         RouteEndpoint endpoint)
     {
+        var url = GetPostmanRequestUrl(emulatorHostTemplate, endpoint);
         return new PostmanSingleItem(
             "Begin test run",
             [],
@@ -108,9 +109,9 @@ internal sealed class PostmanFacade(
                     new PostmanRequestBodyOptions(
                         new PostmanRequestBodyOptionsRaw("json"))),
                 new PostmanRequestUrl(
-                    GetPostmanRequestUrl(emulatorHostTemplate, endpoint).Raw,
-                    GetPostmanRequestUrl(emulatorHostTemplate, endpoint).Host,
-                    GetPostmanRequestUrl(emulatorHostTemplate, endpoint).Path)),
+                    url.Raw,
+                    url.Host,
+                    url.Path)),
             []);
     }
 
@@ -271,7 +272,7 @@ internal sealed class PostmanFacade(
                     AfterOffset: 0,
                     ChatId: 1,
                     MessageRegexPattern: botMessage.Text ?? ".*",
-                    TimeoutMilliseconds: 5000),
+                    TimeoutMilliseconds: 2000),
                 _opts1,
                 ("after_offset", recentOffsetString));
 
@@ -319,8 +320,6 @@ internal sealed class PostmanFacade(
             {
                 throw new NotSupportedException();
             }
-            // var emoji = emojis.Single();
-            // var s1 = GetEscapeSequence(emoji[0]);
 
             var recentOffsetString = "{{" + recentOffsetVariableName + "}}";
             var body = SerializeWithStringOverrides(
@@ -330,7 +329,7 @@ internal sealed class PostmanFacade(
                     ChatId: 1,
                     MessageId: botMessageReaction.MessageId,
                     ReactionType: emojis.Single(),
-                    TimeoutMilliseconds: 5000),
+                    TimeoutMilliseconds: 2000),
                 _opts1,
                 ("after_offset", recentOffsetString));
 
@@ -383,11 +382,6 @@ internal sealed class PostmanFacade(
         }
 
         return JsonSerializer.Serialize(node, options);
-    }
-
-    private static string GetEscapeSequence(char c)
-    {
-        return "\\u" + ((int)c).ToString("X4");
     }
 }
 

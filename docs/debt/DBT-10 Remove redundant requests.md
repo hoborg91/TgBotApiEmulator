@@ -1,4 +1,4 @@
-# DBT-N Title
+# DBT-10 Remove redundant requests
 
 **As a** developer of the Emulator **I find that it is increasingly** confusing **to** issue separate `GET /admin/operatingMode/hash/...` requests **because** it creates redundant network bandwidth burden.
 

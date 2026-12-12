@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TgBotApiEmulator.Contracts;
@@ -22,7 +23,7 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<TgSessionRecord>();//.ToTable("TgSessionRawRecord");
+        modelBuilder.Entity<TgSessionRecord>();
         modelBuilder.Entity<TgSessionBotActionRecord>();
         modelBuilder.Entity<TgSessionServerResponseRecord>();
         modelBuilder.Entity<TgSessionUpdateRecord>();
@@ -45,17 +46,30 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
             .HasForeignKey(e => e.ParentId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        var comparer = new ValueComparer<IReadOnlyDictionary<string, string>>(
+            (d1, d2) => ReferenceEquals(d1, d2) || (
+                d1 != null && d2 != null &&
+                d1.Count == d2.Count &&
+                d1.All(kv => d2.ContainsKey(kv.Key) && d2[kv.Key] == kv.Value)
+            ),
+            d => d.Aggregate(0, (hash, kv) => HashCode.Combine(
+                hash,
+                kv.Key.GetHashCode(),
+                kv.Value != null ? kv.Value.GetHashCode() : 0
+            )),
+            d => d.ToDictionary(kv => kv.Key, kv => kv.Value)
+        );
         modelBuilder
             .Entity<TgSessionBotActionRecord>()
             .Property(e => e.Headers)
             .HasConversion(
                 v => JsonSerializer.Serialize(v, _jsonSerializerOptions),
-                v => JsonSerializer.Deserialize<Dictionary<string, string>>(v, _jsonSerializerOptions));
+                v => JsonSerializer.Deserialize<Dictionary<string, string>>(v, _jsonSerializerOptions),
+                comparer);
 
         modelBuilder.Entity<TgSessionRecord>().Property(e => e.Id).ValueGeneratedOnAdd();
 
         modelBuilder.Entity<TgSession>().Property(e => e.Id).ValueGeneratedOnAdd();
-        //modelBuilder.Entity<TgSession>().HasOne<TgBot>().WithMany(b => b.Sessions).HasForeignKey(s => s.TgBotId);
 
         modelBuilder.Entity<TgBot>().Property(e => e.Id).ValueGeneratedOnAdd();
         modelBuilder.Entity<TgBot>().HasIndex(e => e.BotTokenHash).IsUnique();
@@ -68,7 +82,6 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
             .HasPrincipalKey(e => e.Id);
 
         modelBuilder.Entity<TgBotSettings>().Property(e => e.Id).ValueGeneratedOnAdd();
-        //modelBuilder.Entity<TgBotSettings>().HasOne<TgBot>().WithMany(b => b.Settings).HasForeignKey(s => s.TgBotId);
 
         modelBuilder
             .HasDbFunction(() => StronglyTypedIdValue.InnerValue(default(TgSessionRecordId)))
@@ -100,21 +113,12 @@ internal sealed class TgBotSessionContext(DbContextOptions<TgBotSessionContext> 
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // configurationBuilder.Properties<UpdateOffset>().HaveConversion<UpdateOffsetConverter>();
         configurationBuilder.Properties<TgSessionId>().HaveConversion<TgSessionIdConverter>();
         configurationBuilder.Properties<TgBotId>().HaveConversion<TgBotIdConverter>();
         configurationBuilder.Properties<TgBotSettingsId>().HaveConversion<SettingsIdConverter>();
         configurationBuilder.Properties<TgSessionRecordId>().HaveConversion<TgSessionRecordIdConverter>();
         configurationBuilder.Properties<UpdateOffset>().HaveConversion<UpdateOffsetConverter>();
     }
-
-    // private class UpdateOffsetConverter : ValueConverter<UpdateOffset, int>
-    // {
-    //     public UpdateOffsetConverter()
-    //         : base(v => v.Offset, v => new(v))
-    //     {
-    //     }
-    // }
 
     private class TgSessionIdConverter : ValueConverter<TgSessionId, long>
     {

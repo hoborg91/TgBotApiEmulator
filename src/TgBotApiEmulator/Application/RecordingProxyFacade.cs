@@ -1,5 +1,4 @@
-﻿using System.Linq;
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -7,7 +6,6 @@ using Telegram.Bot.Requests;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TgBotApiEmulator.Contracts;
-using TgBotApiEmulator.Exceptions;
 using TgBotApiEmulator.Storage.Contracts;
 using TgBotApiEmulator.Storage.Contracts.Entities;
 using TgBotApiEmulator.Utilities;
@@ -151,7 +149,8 @@ internal sealed class RecordingProxyFacade(
     ISettingsStorage settingsStorage,
     IOptions<JsonOptions> jsonOptions,
     IUpdateBroadcaster updateBroadcaster,
-    IUpdateNotifier updateNotifier) : ISessionFacadeRead, ISessionUpdateFacade, IProxyRecordingFacade
+    IUpdateNotifier updateNotifier,
+    TimeProvider timeProvider) : ISessionFacadeRead, ISessionUpdateFacade, IProxyRecordingFacade
 {
     private readonly IUpdateBroadcaster _updateBroadcaster = updateBroadcaster;
     private readonly IUpdateNotifier _updateNotifier = updateNotifier;
@@ -270,7 +269,7 @@ internal sealed class RecordingProxyFacade(
     {
         await storage.RecordBotRequestAsync(
             sessionId,
-            DateTime.UtcNow, // TODO Use TimeProvider instead of DateTime static properties.
+            timeProvider.GetUtcNow().Date,
             request.Method,
             tgBotApiMethod,
             request.QueryString.ToString(),
@@ -486,12 +485,6 @@ internal sealed class RecordingProxyFacade(
         TgSessionRecordId recordId,
         CancellationToken cancellationToken)
         => storage.SetLastReceivedUpdateRecordIdAsync(sessionId, recordId, cancellationToken);
-
-    private TgSessionId GetCurrentSessionId(string botTokenHash)
-    {
-        return settingsStorage.FindCurrentTgSessionAsync(botTokenHash)
-            ?? throw new Exception("No current session.");
-    }
 
     private Update StorageToApplication(TgSessionUpdateRecord updateRecord, TgBotSettings? settings = null)
     {

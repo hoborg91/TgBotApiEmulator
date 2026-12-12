@@ -48,7 +48,8 @@ public class UpdateNotifierIntegrationTests
             storage,
             jsonOptions,
             _broadcasterMock.Object,
-            _notifier);
+            _notifier,
+            TimeProvider.System);
 
         _reader = new UpdateReader(_facade, new Clock(), _notifier);
 

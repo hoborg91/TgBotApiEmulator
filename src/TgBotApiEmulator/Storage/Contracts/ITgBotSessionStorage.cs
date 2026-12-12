@@ -57,10 +57,6 @@ internal interface ITgBotSessionStorage
         string? botName = null,
         long? tgUserId = null);
 
-    // Task<IEnumerable<TgSessionRecord>> GetOrderedRecordsAsync(
-    //     CancellationToken cancellationToken,
-    //     UpdateOffset? afterOffset = null);
-
     /// <summary>
     /// Returns updates ordered by their queue position (the record primary key).
     /// <paramref name="fromIncluding"/> is a queue position (record primary key), not a Telegram update ID.

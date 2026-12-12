@@ -15,7 +15,8 @@ public class AssertController(
 {
     private readonly JsonSerializerOptions _jsonOptions = new()
     {
-        Converters = {
+        Converters =
+        {
             new JsonStringEnumConverter(),
         },
     };

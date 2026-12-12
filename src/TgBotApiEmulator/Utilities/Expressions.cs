@@ -64,7 +64,7 @@ public class ExpressionBuilder
 
         var containsMethod = typeof(string).GetMethod(
             nameof(string.Contains),
-            [typeof(string)]);//, typeof(StringComparison)]);
+            [typeof(string)]);
 
         if (containsMethod == null)
         {
@@ -74,7 +74,7 @@ public class ExpressionBuilder
         var containsCall = Expression.Call(
             propertyExpression,
             containsMethod,
-            targetValueConstant);//, stringComparisonConstant);
+            targetValueConstant);
 
         var propertyNotNull = Expression.NotEqual(propertyExpression, Expression.Constant(null, typeof(string)));
         var andExpression = Expression.AndAlso(propertyNotNull, containsCall);

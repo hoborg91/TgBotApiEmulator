@@ -11,7 +11,7 @@ namespace TgBotApiEmulator.Storage;
 internal sealed class TgBotSessionStorage(
     TgBotSessionContext dbContext,
     TimeProvider timeProvider,
-    TgBotApiEmulator.Application.IRetranslatedRequestManager abortManager) : ITgBotSessionStorage, ISettingsStorage
+    Application.IRetranslatedRequestManager abortManager) : ITgBotSessionStorage, ISettingsStorage
 {
     public TgSessionId? FindCurrentTgSessionAsync(
         string botTokenHash) => GetActiveSettings(GetOrCreateTgBotId(botTokenHash))?.CurrentTgSessionId;
@@ -353,23 +353,6 @@ internal sealed class TgBotSessionStorage(
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
-
-    // public Task<IEnumerable<TgSessionRecord>> GetOrderedRecordsAsync(
-    //     CancellationToken cancellationToken,
-    //     UpdateOffset? afterOffset = null)
-    // {
-    //     IQueryable<TgSessionRecord> query = dbContext.TgSessionRawRecords
-    //         ?? throw new Exception();
-
-    //     if (afterOffset.HasValue)
-    //     {
-    //         query = query.Where(r => r.Offset.Offset > afterOffset.Value.Offset);
-    //     }
-
-    //     return Task.FromResult(query
-    //         .OrderBy(r => r.Offset)
-    //         .AsEnumerable());
-    // }
 
     public Task<IEnumerable<TgSessionUpdateRecord>> GetOrderedUpdatesAsync(
         TgSessionId sessionId,

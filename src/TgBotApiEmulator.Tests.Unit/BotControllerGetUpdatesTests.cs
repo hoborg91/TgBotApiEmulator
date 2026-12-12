@@ -56,7 +56,8 @@ public class BotControllerGetUpdatesTests
             storage,
             jsonOptions,
             broadcasterMock.Object,
-            new UpdateNotifier());
+            new UpdateNotifier(),
+            TimeProvider.System);
 
         _sessionId = (await _facade.GetOrCreateSessionAsync(
             HashHelper.Hash(Token),

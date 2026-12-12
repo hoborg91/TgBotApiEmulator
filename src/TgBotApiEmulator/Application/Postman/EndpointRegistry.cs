@@ -44,7 +44,7 @@ internal sealed class EndpointRegistry(
     public RouteEndpoint GetTestRunEnd() => _testRunEnd.Value;
 }
 
-internal static class Ext
+internal static class EndpointDataSourceExtensions
 {
     public static RouteEndpoint GetByControllerAndAction(
         this IEnumerable<EndpointDataSource> endpointDataSources,

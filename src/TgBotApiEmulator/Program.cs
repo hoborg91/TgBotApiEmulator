@@ -16,14 +16,12 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddCommandLine(args);
 
-builder.Services.Configure<TgBotApiEmulator.Options>(builder.Configuration.GetSection("Settings"));
-
 builder.Services.AddDbContext<TgBotSessionContext>(options =>
     options
         .UseLazyLoadingProxies()
         .UseSqlite(builder.Configuration.GetConnectionString("TgBotSessionContextSQLite")));
 builder.Services.AddScoped<ITgBotSessionStorage, TgBotSessionStorage>();
-builder.Services.AddScoped<ISettingsStorage>(sp => (ISettingsStorage)sp.GetRequiredService<ITgBotSessionStorage>());
+builder.Services.AddScoped(sp => (ISettingsStorage)sp.GetRequiredService<ITgBotSessionStorage>());
 
 builder.Services.AddHttpClient();
 
@@ -82,7 +80,6 @@ builder.Logging.AddElasticsearch();
 
 var app = builder.Build();
 
-//if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
@@ -93,23 +90,8 @@ app.UseHttpsRedirection();
 using var startupScope = app.Services.CreateScope();
 using var startupCts = new CancellationTokenSource();
 
-var logger = startupScope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-var settings = startupScope.ServiceProvider.GetRequiredService<IOptions<TgBotApiEmulator.Options>>().Value;
-
 var dbContext = startupScope.ServiceProvider.GetRequiredService<TgBotSessionContext>();
 await dbContext.Database.EnsureCreatedAsync(startupCts.Token);
-
-// app.Use(async (context, next) =>
-// {
-//     var initialBody = context.Request.Body;
-
-//     using var bodyReader = new StreamReader(context.Request.Body);
-//     var body = await bodyReader.ReadToEndAsync();
-//     logger.LogInformation("Request body: {RequestBody}", body);
-//     context.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
-//     await next.Invoke();
-//     context.Request.Body = initialBody;
-// });
 
 app.UseMiddleware<RecordingProxyMiddleware>();
 
