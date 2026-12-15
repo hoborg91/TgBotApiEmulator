@@ -71,10 +71,6 @@ Unhandled exception. Telegram.Bot.Exceptions.RequestException: There was an exce
    at Program.<Main>(String[] args)
 ```
 
-## Preliminary analysis
-
-## Solution draft
-
 ## Affected use cases
 
 * UST-T ...

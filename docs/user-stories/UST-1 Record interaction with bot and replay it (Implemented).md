@@ -8,7 +8,7 @@
 
 ## Use cases
 
-> **Tip.** File *how-to.md* contains instructions on how to operate the Emulator.
+> **Tip.** File *How to.md* contains instructions on how to operate the Emulator.
 
 ### USC-1.1 Replay via Postman collection
 

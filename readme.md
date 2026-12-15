@@ -45,3 +45,5 @@ postman collection run regressionTest.json --env-var 'emulatorUrl=http://localho
 </picture>
 
 > **Tip.** Restart your bot after integration testing. Otherwise it may lose some upcoming updates.
+
+Refer to the [Overview](./docs/Overview.md) and other content of _./docs/_ folder for more information.
