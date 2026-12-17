@@ -4,7 +4,9 @@
 
 This is a framework for Telegram bot testing. It allows to decouple the part of development and testing cycle from Telegram infrastructure.
 
-> **⚠** For now the Emulator only supports the `getUpdates` (long polling) technique of bot update delivery from Telegram. Webhook-based delivery is not supported.
+> **⚠ The project is in draft stage**
+> - Messages and message reactions testing is supported. Other Telegram features (keyboards, inline keyboards, inline requests, polls and quizzes, checklists) are not supported — see [DBT-7](<./docs/debt/DBT-7 Support main Telegram features.md>).
+> - Only the `getUpdates` (long polling) technique of bot update delivery from Telegram is supported. Webhook-based delivery is not supported.
 
 ## Example: regression testing
 
