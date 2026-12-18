@@ -85,4 +85,4 @@ During the run, the Emulator:
 
 > **Tip.** Restart your bot after integration testing. Otherwise it may lose some upcoming updates.
 
-Refer to the [Overview](./docs/Overview.md) and other content of _./docs/_ folder for more information.
+Refer to the [documentation](./docs) for more information.
