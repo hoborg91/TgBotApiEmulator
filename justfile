@@ -1,5 +1,5 @@
 run-as-docker:
-    docker compose -f ./src/docker-compose.yml up
+    docker compose -f ./src/docker-compose.yml up --pull always
 
 run-server:
     dotnet run --project ./src/TgBotApiEmulator/TgBotApiEmulator.csproj
@@ -37,4 +37,4 @@ test:
     npm --prefix ./src/tgbotapiemulator-webgui run test:gui
 
 run-kibana:
-     docker compose -f ./src/dev-toolbox/kibana.yaml up
+    docker compose -f ./src/dev-toolbox/kibana.yaml up
