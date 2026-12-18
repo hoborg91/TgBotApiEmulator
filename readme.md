@@ -12,9 +12,40 @@ This is a framework for Telegram bot testing. It allows to decouple the part of 
 
 You can use the Emulator to record some proper interaction of users with the bot. Once you add new feature to the bot you can run that previously recorded flow to check if the flow is broken. This test can be saved as a Postman collection. Also it can be played in draft version of GUI.
 
+```mermaid
+sequenceDiagram
+    title TgBotApiEmulator — How It Works
+
+    actor Dev as Bot Developer
+    participant Bot as Bot
+    participant Emu as Emulator
+    participant TG as Telegram Bot API
+    participant CI as Postman / CI
+
+    Note over Dev,CI: Phase 1 — Record
+    Dev->>Bot: Interact with bot
+    Bot->>Emu: Bot API call
+    Emu->>TG: Forward
+    TG-->>Emu: Response
+    Emu-->>Bot: Response
+    Note right of Emu: Call + response<br/>are recorded<br/>by Emulator
+
+    Dev->>Emu: Ask for Postman collection
+    Emu-->>Dev: regressionTest.json
+
+    Note over Dev,CI: Phase 2 — Replay / Regression
+    Dev->>CI: Run regression tests
+    CI->>Emu: Replay recorded calls
+    Emu->>Bot: Forward to bot
+    Bot-->>Emu: Bot response
+    Emu->>Emu: Assert response == recorded
+    Emu-->>CI: Pass / Fail
+    CI-->>Dev: Test report
+```
+
 ### Phase 1. Prepare Postman collection for regression testing
 
-1. Run the Emulator and your bot. Aim your bot at the Emulator (instead of Telegram servers). The default Emulator address is http://localhost:5134. Now the Emulator will translate the bot calls to Telegram servers, record both the calls and Telegram responses.
+1. Run the Emulator and your bot. Aim your bot at the Emulator (instead of Telegram servers). The default Emulator address is http://localhost:5134. Now the Emulator will translate the bot calls to Telegram servers, record both the calls and Telegram responses. The recorded responses become the expected values for regression assertions in Phase 2.
 
 ```pwsh
 docker compose -f ./src/docker-compose.yml up --pull always
@@ -36,6 +67,12 @@ curl "http://localhost:5134/test/bot/$Env:TOKEN/postman-collection" -o regressio
 ```pwsh
 postman collection run regressionTest.json --env-var 'emulatorUrl=http://localhost:5134' --env-var "botToken=$Env:TOKEN"
 ```
+
+During the run, the Emulator:
+- receives requests from Postman,
+- forwards them to the bot,
+- compares the bot's responses with the recorded ones (assertion),
+- reports mismatches as test failures.
 
 2. Integrate the Postman collection to your development and testing cycle, if necessary.
 
