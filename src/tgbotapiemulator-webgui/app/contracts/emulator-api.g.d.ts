@@ -498,6 +498,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/test/bots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TgBot"][];
+                        "application/json": components["schemas"]["TgBot"][];
+                        "text/json": components["schemas"]["TgBot"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/test/sessions": {
         parameters: {
             query?: never;
@@ -4538,6 +4575,10 @@ export interface components {
             bot_token_hash?: string | null;
             bot_name?: string | null;
             is_active?: boolean;
+        };
+        TgBot: {
+            bot_token_hash: string;
+            session_count: number;
         };
         TgSessionId: {
             /** Format: int64 */

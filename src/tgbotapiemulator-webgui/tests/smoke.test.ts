@@ -10,9 +10,9 @@ test("smoke test: main page renders SessionList and Player", async ({ page }) =>
 
   await page.goto("/", { waitUntil: "networkidle" })
 
-  // Two mocked sessions are returned, so the list shows them (not the empty state).
+  // Bots are collapsed by default; expand a bot group to see its sessions.
+  await page.getByText("…aaa111").click()
   await expect(page.getByText("Session #1")).toBeVisible()
-  await expect(page.getByText("Session #2")).toBeVisible()
   await expect(page.getByText("Open mocked session")).toBeVisible()
   await expect(page.getByText("Select a session to play it back.")).toBeVisible()
 

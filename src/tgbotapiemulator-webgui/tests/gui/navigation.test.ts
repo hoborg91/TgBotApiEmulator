@@ -12,6 +12,8 @@ import { mockBackendEndpoints } from "../mockBackend"
 //   End      -> updates.length (3) or null when empty
 
 async function selectRealSession(page: Page) {
+  await page.getByText("…aaa111").click()
+  await expect(page.getByText("Session #1")).toBeVisible()
   await page.getByText("Session #1").click()
   await expect(page.getByRole("heading", { name: "Session #1" })).toBeVisible()
 }

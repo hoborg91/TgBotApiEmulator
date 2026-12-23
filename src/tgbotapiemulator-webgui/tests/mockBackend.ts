@@ -1,4 +1,5 @@
 import { type Page } from "@playwright/test"
+import { MOCK_BOTS } from "./fixtures/bots"
 import { MOCK_SESSIONS } from "./fixtures/sessions"
 import { MOCK_UPDATES } from "./fixtures/updates"
 
@@ -12,7 +13,7 @@ const BACKEND_URL = "http://localhost:5134"
  * After calling this, the WebGUI can run without a live .NET backend.
  *
  * Mocked endpoints:
- *   GET    /test/sessions
+ *   GET    /test/bots
  *   PATCH  /test/sessions/{sessionId}/name
  *   GET    /test/sessions/{sessionId}/updates
  *   GET    /test/sessions/{sessionId}/postman-collection
@@ -24,8 +25,17 @@ const BACKEND_URL = "http://localhost:5134"
  * @param sessionId - session id used in path-mocked endpoints (default 1)
  */
 export async function mockBackendEndpoints(page: Page, sessionId: number = 1) {
-  // Sessions list
-  await page.route(`${BACKEND_URL}/test/sessions`, async (route) => {
+  // Bots list (replaces sessions list)
+  await page.route(`${BACKEND_URL}/test/bots`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_BOTS),
+    })
+  })
+
+  // Sessions per bot token hash (fetched when a bot group is expanded)
+  await page.route(`${BACKEND_URL}/test/bot/hash/**/sessions`, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",

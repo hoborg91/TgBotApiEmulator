@@ -20,7 +20,9 @@ test("Session selection: none (initial) -> mocked -> real", async ({ page }) => 
   await page.getByRole("button", { name: "Open mocked session" }).click()
   await expect(page.getByText("Mocked session", { exact: true })).toBeVisible()
 
-  // real: click Session #1
+  // real: expand the bot group, then click Session #1
+  await page.getByText("…aaa111").click()
+  await expect(page.getByText("Session #1")).toBeVisible()
   await page.getByText("Session #1").click()
   await expect(page.getByRole("heading", { name: "Session #1" })).toBeVisible()
 })
@@ -32,6 +34,8 @@ test("Session selection: offset resets to null when session changes", async ({
   await page.goto("/", { waitUntil: "networkidle" })
 
   // Select real session, navigate to offset 2.
+  await page.getByText("…aaa111").click()
+  await expect(page.getByText("Session #1")).toBeVisible()
   await page.getByText("Session #1").click()
   await expect(page.getByRole("heading", { name: "Session #1" })).toBeVisible()
   await page.getByRole("button", { name: "Forward" }).click()

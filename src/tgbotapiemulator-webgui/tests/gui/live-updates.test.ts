@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import type { MockUpdate } from "../fixtures/updates"
+import { MOCK_BOTS } from "../fixtures/bots"
 import { MOCK_SESSIONS } from "../fixtures/sessions"
 import { MOCK_UPDATES } from "../fixtures/updates"
 import { mockSignalR } from "../mockBackend"
@@ -21,7 +22,15 @@ const LIVE_UPDATE: MockUpdate = {
 // mockAllEndpoints installs route mocks. updateCount is read via a getter so
 // that changes to the variable in the test are visible to the route handler.
 async function mockAllEndpoints(page: Page, getUpdateCount: () => number) {
-  await page.route(`${BACKEND_URL}/test/sessions`, async (route) => {
+  await page.route(`${BACKEND_URL}/test/bots`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(MOCK_BOTS),
+    })
+  })
+
+  await page.route(`${BACKEND_URL}/test/bot/hash/**/sessions`, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -70,6 +79,8 @@ async function mockAllEndpoints(page: Page, getUpdateCount: () => number) {
 }
 
 async function selectSession(page: Page) {
+  await page.getByText("…aaa111").click()
+  await expect(page.getByText("Session #1")).toBeVisible()
   await page.getByText("Session #1").click()
   await expect(page.getByRole("heading", { name: "Session #1" })).toBeVisible()
 }

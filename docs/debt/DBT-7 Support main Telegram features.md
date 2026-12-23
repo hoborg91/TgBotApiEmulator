@@ -5,7 +5,8 @@
 ## Preliminary analysis
 
 This is the list of features that the Emulator lacks support for and that should be implemented first:
-- `setMyCommands`;
+- `getMe`;
+- `deleteWebhook`;
 - keyboards;
 - inline keyboards;
 - inline requests;

@@ -15,6 +15,11 @@ export type TgSession = {
   is_active?: boolean
 }
 
+export type TgBot = {
+  bot_token_hash: string
+  session_count: number
+}
+
 export type OperatingMode = "RecordingProxy" | "Emulator"
 
 export type SelectedSession =
@@ -31,16 +36,10 @@ export type SelectedSession =
   | { kind: "mocked" }
 
 export default function MainPage() {
-  const [sessions, setSessions] = useState<
-    TgSession[] | null | undefined
-  >(undefined)
+  const [bots, setBots] = useState<TgBot[] | null | undefined>(undefined)
   const [sessionsError, setSessionsError] = useState<string | null>(null)
-  const [operatingModes, setOperatingModes] = useState<Record<string, OperatingMode>>(
-    {},
-  )
-  const [selected, setSelected] = useState<SelectedSession>({
-    kind: "none",
-  })
+  const [operatingModes, setOperatingModes] = useState<Record<string, OperatingMode>>({})
+  const [selected, setSelected] = useState<SelectedSession>({ kind: "none" })
   const [sessionListCollapsed, setSessionListCollapsed] = useState(false)
 
   useEffect(() => {
@@ -57,10 +56,7 @@ export default function MainPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(
-        "tgbot-session-list-collapsed",
-        String(sessionListCollapsed),
-      )
+      localStorage.setItem("tgbot-session-list-collapsed", String(sessionListCollapsed))
     } catch {
       // Ignore storage quota/private-mode errors.
     }
@@ -68,22 +64,22 @@ export default function MainPage() {
 
   const loadSessions = useCallback(async () => {
     setSessionsError(null)
-    setSessions(undefined)
+    setBots(undefined)
     const client = createApiClient()
     try {
-      const { data, error } = await client.GET("/test/sessions")
+      const { data, error } = await client.GET("/test/bots")
       if (error) {
-        setSessions(null)
+        setBots(null)
         setSessionsError("Loading sessions failed")
         return
       }
-      const sessionsList = (data ?? []) as TgSession[]
-      setSessions(sessionsList)
+      const botsList = (data ?? []) as TgBot[]
+      setBots(botsList)
 
       const modes: Record<string, OperatingMode> = {}
       const hashes = [
         ...new Set(
-          sessionsList.map((s) => s.bot_token_hash).filter((h): h is string => h !== null),
+          botsList.map((b) => b.bot_token_hash).filter((h): h is string => h !== null),
         ),
       ]
       await Promise.all(
@@ -99,7 +95,7 @@ export default function MainPage() {
       )
       setOperatingModes(modes)
     } catch {
-      setSessions(null)
+      setBots(null)
       setSessionsError("Loading sessions failed")
     }
   }, [])
@@ -109,8 +105,19 @@ export default function MainPage() {
   }, [loadSessions])
 
   const handleSelect = useCallback(
-    async (sessionId: number) => {
-      const session = sessions?.find((s) => s.id.value === sessionId)
+    async (sessionId: number, botTokenHash: string | null) => {
+      if (botTokenHash === null) return
+      const client = createApiClient()
+      const { data, error } = await client.GET(
+        "/test/bot/hash/{botTokenHash}/sessions",
+        { params: { path: { botTokenHash } } },
+      )
+      if (error) {
+        setSessionsError("Failed to load sessions")
+        return
+      }
+      const sessionsList = (data ?? []) as TgSession[]
+      const session = sessionsList.find((s) => s.id.value === sessionId)
       if (!session) return
 
       setSelected({
@@ -125,7 +132,7 @@ export default function MainPage() {
       })
       setSessionsError(null)
     },
-    [sessions],
+    [],
   )
 
   const handleSelectMocked = useCallback(() => {
@@ -141,10 +148,13 @@ export default function MainPage() {
         setSessionsError("Failed to create session")
         return
       }
-      const created = data as TgSession
-      setSessions((prev) => {
-        if (!prev) return [{ ...created, is_active: true }]
-        return [...prev.map((s) => ({ ...s, is_active: false })), { ...created, is_active: true }]
+      setBots((prev) => {
+        if (!prev) return prev
+        return prev.map((b) =>
+          b.bot_token_hash === botTokenHash
+            ? { ...b, session_count: b.session_count + 1 }
+            : b,
+        )
       })
     },
     [],
@@ -152,61 +162,28 @@ export default function MainPage() {
 
   const handleSetActive = useCallback(
     (sessionId: number, botTokenHash: string | null) => {
-      setSessions((prev) => {
+      setBots((prev) => {
         if (!prev) return prev
-        return prev.map((s) => ({
-          ...s,
-          is_active: s.id.value === sessionId && s.bot_token_hash === botTokenHash,
-        }))
+        return prev.map((b) =>
+          b.bot_token_hash === botTokenHash
+            ? { ...b }
+            : b,
+        )
       })
     },
     [],
   )
 
   const handleRename = useCallback(
-    (sessionId: number, newName: string) => {
-      setSessions((prev) => {
-        if (!prev) return prev
-        return prev.map((s) =>
-          s.id.value === sessionId
-            ? { ...s, non_unique_name: newName }
-            : s
-        )
-      })
-      setSelected((prev) => {
-        if (prev.kind === "real" && prev.sessionId === sessionId) {
-          return { ...prev, sessionName: newName }
-        }
-        return prev
-      })
+    (_sessionId: number, _newName: string) => {
+      // Renaming individual sessions is not supported at bot level.
     },
-    []
+    [],
   )
 
   const handleDeleteSession = useCallback(
-    async (sessionId: number) => {
-      const client = createApiClient()
-      const { error } = await client.DELETE("/test/sessions/{sessionId}", {
-        params: { path: { sessionId } },
-      })
-      if (error) {
-        setSessionsError("Failed to delete session")
-        return
-      }
-
-      setSessions((prev) => {
-        if (!prev) return prev
-        return prev.filter((s) => s.id.value !== sessionId)
-      })
-
-      setSelected((prev) => {
-        if (prev.kind === "real" && prev.sessionId === sessionId) {
-          return { kind: "none" }
-        }
-        return prev
-      })
-
-      setSessionsError(null)
+    async (_sessionId: number) => {
+      // Deleting individual sessions is not supported at bot level.
     },
     [],
   )
@@ -227,12 +204,12 @@ export default function MainPage() {
     [],
   )
 
-  const isLoading = sessions === undefined
+  const isLoading = bots === undefined
 
   return (
     <div className="flex flex-1 overflow-hidden">
       <SessionList
-        sessions={sessions}
+        bots={bots}
         sessionsError={sessionsError}
         isLoading={isLoading}
         onSelect={handleSelect}

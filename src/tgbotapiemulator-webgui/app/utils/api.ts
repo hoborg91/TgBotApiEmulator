@@ -27,3 +27,12 @@ export async function setActiveSessionByToken(
     params: { path: { botTokenHash, sessionId } },
   });
 }
+
+export async function getSessionsByToken(
+  client: ReturnType<typeof createApiClient>,
+  botTokenHash: string,
+) {
+  return client.GET("/test/bot/hash/{botTokenHash}/sessions", {
+    params: { path: { botTokenHash } },
+  });
+}

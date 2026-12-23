@@ -23,6 +23,21 @@ public class TestController(
         return [.. sessions.Select(s => new TgSession(s.Id, s.NonUniqueName, s.DtmCreated, s.DtmLastUpdated, s.BotTokenHash, s.BotName, s.TgUserId, s.IsActive))];
     }
 
+    [HttpGet("bots")]
+    public async Task<IReadOnlyCollection<TgBot>> GetBotsAsync(
+        CancellationToken cancellationToken)
+    {
+        var sessions = await facade.GetSessionsAsync(cancellationToken);
+
+        var bots = sessions
+            .Where(s => s.BotTokenHash is not null)
+            .GroupBy(s => s.BotTokenHash!)
+            .Select(g => new TgBot(g.Key, g.Count()))
+            .ToList();
+
+        return bots;
+    }
+
     [HttpDelete("sessions/{sessionId}")]
     public async Task<IActionResult> DeleteSessionAsync(
         [FromRoute] long sessionId,
@@ -215,3 +230,7 @@ public record CreateSessionRequest(
 
 public record RenameSessionRequest(
     string Name);
+
+public record TgBot(
+    string BotTokenHash,
+    int SessionCount);
